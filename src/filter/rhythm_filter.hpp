@@ -45,5 +45,6 @@ struct RhythmFilterContext {
 };
 
 void registerRhythmFilter();
+RhythmFilterContext *getActiveFilterContext();
 
 } // namespace obs_rhythm_fx::filter

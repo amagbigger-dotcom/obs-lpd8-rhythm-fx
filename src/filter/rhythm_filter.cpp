@@ -109,6 +109,13 @@ void filterUpdate(void *data, obs_data_t *settings)
     }
 }
 
+static std::atomic<RhythmFilterContext *> g_activeFilterContext{nullptr};
+
+RhythmFilterContext *getActiveFilterContext()
+{
+    return g_activeFilterContext.load(std::memory_order_acquire);
+}
+
 void *filterCreate(obs_data_t *settings, obs_source_t *source)
 {
     auto *ctx = new RhythmFilterContext();
@@ -141,6 +148,7 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     bfree(effectPath);
 
     filterUpdate(ctx, settings);
+    g_activeFilterContext.store(ctx, std::memory_order_release);
     return ctx;
 }
 
@@ -149,6 +157,9 @@ void filterDestroy(void *data)
     auto *ctx = static_cast<RhythmFilterContext *>(data);
     if (!ctx)
         return;
+
+    RhythmFilterContext *expected = ctx;
+    g_activeFilterContext.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 
     ctx->midiEngine.closeDevice();
     attachAudioSource(ctx, "");

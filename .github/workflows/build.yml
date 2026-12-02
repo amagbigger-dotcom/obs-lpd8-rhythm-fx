@@ -21,16 +21,24 @@ jobs:
         with:
           arch: x64
 
+      - name: Install Qt 6.6.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.6.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2019_64'
+
       - name: Download OBS Studio headers and generate obs.lib
         shell: pwsh
         run: |
           $obsVersion = "30.2.3"
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\obs-sdk" | Out-Null
 
-          # 1. Clone libobs headers (shallow)
+          # 1. Clone libobs and obs-frontend-api headers (shallow)
           git clone --depth 1 --branch $obsVersion --filter=blob:none --sparse https://github.com/obsproject/obs-studio.git "$env:RUNNER_TEMP\obs-studio"
           Push-Location "$env:RUNNER_TEMP\obs-studio"
-          git sparse-checkout set libobs
+          git sparse-checkout set libobs UI/obs-frontend-api
           Pop-Location
 
           # Generate minimal obsconfig.h required by libobs headers
@@ -67,14 +75,33 @@ jobs:
           }
           lib /def:$defPath /out:"$env:RUNNER_TEMP\obs-sdk\obs.lib" /machine:x64
 
+          # Generate obs-frontend-api.def and obs-frontend-api.lib
+          $feDll = Get-ChildItem -Path "$env:RUNNER_TEMP\obs-bin" -Filter "obs-frontend-api.dll" -Recurse | Select-Object -First 1
+          if (-not $feDll) { throw "obs-frontend-api.dll not found in OBS release archive" }
+          $feDefPath = "$env:RUNNER_TEMP\obs-sdk\obs-frontend-api.def"
+          "LIBRARY obs-frontend-api.dll" | Out-File -FilePath $feDefPath -Encoding ascii
+          "EXPORTS" | Out-File -FilePath $feDefPath -Append -Encoding ascii
+          $feExports = dumpbin /EXPORTS $feDll.FullName | Select-String -Pattern "^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)"
+          foreach ($match in $feExports) {
+            $name = $match.Matches[0].Groups[1].Value
+            if ($name -ne "(forwarded") {
+              "  $name" | Out-File -FilePath $feDefPath -Append -Encoding ascii
+            }
+          }
+          lib /def:$feDefPath /out:"$env:RUNNER_TEMP\obs-sdk\obs-frontend-api.lib" /machine:x64
+
       - name: Configure and Build with CMake
         shell: pwsh
         run: |
           $includeDir = "$env:RUNNER_TEMP\obs-studio\libobs"
           $obsLib = "$env:RUNNER_TEMP\obs-sdk\obs.lib"
+          $feIncludeDir = "$env:RUNNER_TEMP\obs-studio\UI\obs-frontend-api"
+          $feLib = "$env:RUNNER_TEMP\obs-sdk\obs-frontend-api.lib"
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
             -DLIBOBS_INCLUDE_DIR="$includeDir" `
-            -DLIBOBS_LIB="$obsLib"
+            -DLIBOBS_LIB="$obsLib" `
+            -DOBS_FRONTEND_INCLUDE_DIR="$feIncludeDir" `
+            -DOBS_FRONTEND_LIB="$feLib"
           cmake --build build
 
       - name: Package Plugin Artifact
