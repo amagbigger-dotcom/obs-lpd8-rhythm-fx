@@ -70,17 +70,17 @@ jobs:
         run: |
           $includeDir = "$env:RUNNER_TEMP\obs-studio\libobs"
           $obsLib = "$env:RUNNER_TEMP\obs-sdk\obs.lib"
-          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
             -DLIBOBS_INCLUDE_DIR="$includeDir" `
             -DLIBOBS_LIB="$obsLib"
-          cmake --build build --config Release
+          cmake --build build
 
       - name: Package Plugin Artifact
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist\obs-plugins\64bit" | Out-Null
           New-Item -ItemType Directory -Force -Path "dist\data\obs-plugins\obs-lpd8-rhythm-fx" | Out-Null
-          Copy-Item "build\Release\obs-lpd8-rhythm-fx.dll" "dist\obs-plugins\64bit\"
+          Copy-Item "build\obs-lpd8-rhythm-fx.dll" "dist\obs-plugins\64bit\"
           Copy-Item "data\*" "dist\data\obs-plugins\obs-lpd8-rhythm-fx\" -Recurse
 
       - name: Upload DLL Artifact
