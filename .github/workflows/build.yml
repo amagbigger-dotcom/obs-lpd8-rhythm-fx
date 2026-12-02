@@ -31,6 +31,18 @@ jobs:
           git sparse-checkout set libobs
           Pop-Location
 
+          # Generate minimal obsconfig.h required by libobs headers
+          $obsConfig = @"
+          #pragma once
+          #define OBS_VERSION "$obsVersion"
+          #define OBS_DATA_PATH "../../data"
+          #define OBS_INSTALL_PREFIX ""
+          #define OBS_PLUGIN_DESTINATION "obs-plugins/64bit"
+          #define OBS_RELATIVE_PREFIX "../../"
+          #define OBS_UNIX_STRUCTURE 0
+          "@
+          $obsConfig | Out-File -FilePath "$env:RUNNER_TEMP\obs-studio\libobs\obsconfig.h" -Encoding ascii
+
           # 2. Download official OBS Windows zip to extract obs.dll and generate obs.lib
           $zipUrl = "https://github.com/obsproject/obs-studio/releases/download/$obsVersion/OBS-Studio-$obsVersion-Windows.zip"
           $zipPath = "$env:RUNNER_TEMP\obs.zip"
