@@ -15,6 +15,7 @@ Lpd8Controller::Lpd8Controller()
         m_mapping.progChangeVal[i].store(i, std::memory_order_relaxed);
         m_mapping.progTriggerType[i].store(0xC0, std::memory_order_relaxed);
         m_mapping.progLearned[i].store(false, std::memory_order_relaxed);
+        m_mapping.progChannel[i].store(1 + i, std::memory_order_relaxed); // Ch 2..5 (Ch 1 = global knobs)
     }
     for (int i = 0; i < 8; ++i) {
         m_mapping.padNote[i].store(36 + i, std::memory_order_relaxed);
@@ -290,9 +291,14 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
     uint8_t msgType = msg.status & 0xF0;
     uint8_t channel = msg.status & 0x0F;
 
-    if (m_autoChannelSwitch.load(std::memory_order_acquire) && channel < kNumPrograms &&
+    if (m_autoChannelSwitch.load(std::memory_order_acquire) &&
         ((msgType == 0x90 && msg.data2 > 0) || msgType == 0xB0)) {
-        m_activeProgram.store(channel, std::memory_order_release);
+        for (int i = 0; i < kNumPrograms; ++i) {
+            if (m_mapping.progChannel[i].load(std::memory_order_acquire) == static_cast<int>(channel)) {
+                m_activeProgram.store(i, std::memory_order_release);
+                break;
+            }
+        }
     }
 
     if (msgType == 0xC0) {

@@ -417,9 +417,10 @@ void Lpd8Dock::setupUi()
     connect(m_overviewBtn, &QPushButton::clicked, this, &Lpd8Dock::onOverviewClicked);
     leftCol->addWidget(m_overviewBtn);
 
-    m_autoChBtn = new QPushButton("CH 1-4 AUTO", this);
+    m_autoChBtn = new QPushButton("CH 2-5 AUTO", this);
     m_autoChBtn->setCheckable(true);
     m_autoChBtn->setFixedSize(76, 22);
+    m_autoChBtn->setToolTip("Be: Ch2=PROG1, Ch3=PROG2, Ch4=PROG3, Ch5=PROG4 (Global Ch1 a potmétereké)");
     m_autoChBtn->setStyleSheet(
         "QPushButton { font-size: 9px; background-color: #27272a; }"
         "QPushButton:checked { background-color: #0284c7; border-color: #38bdf8; }"
@@ -427,12 +428,11 @@ void Lpd8Dock::setupUi()
     connect(m_autoChBtn, &QPushButton::toggled, this, &Lpd8Dock::onAutoChannelToggled);
     leftCol->addWidget(m_autoChBtn);
 
-    auto *progHint = new QLabel("HW: PROG CHNG\n+ PAD 1–4", this);
+    auto *progHint = new QLabel("HW: PROG 1–4\n(Ch2–Ch5)", this);
     progHint->setAlignment(Qt::AlignCenter);
     progHint->setStyleSheet("border: none; color: #71717a; font-size: 9px;");
-    progHint->setToolTip("Az Akai LPD8 mk2 piros PROGRAM gombja csak belső hardver-bankot vált és nem küld MIDI-t.\n"
-                         "A plugin programváltásához használd a PROG CHNG + PAD 1–4 gombot, a MIDI LEARN-t,\n"
-                         "vagy állíts külön MIDI csatornát (Ch 1–4) az Akai Editorban a CH 1-4 AUTO móddal!");
+    progHint->setToolTip("Az LPD8 mk2 Program 1–4 a Ch2–Ch5 csatornán automatikusan váltja az OBS PROG 1–4-et\n"
+                         "(a potméterek globálisan Ch1-en maradnak). Alternatíva: PROG CHNG + PAD 1–4 vagy MIDI LEARN.");
     leftCol->addWidget(progHint);
     leftCol->addStretch();
     hwLayout->addLayout(leftCol);

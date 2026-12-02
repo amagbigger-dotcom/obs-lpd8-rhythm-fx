@@ -49,6 +49,7 @@ struct MidiMapping {
     std::array<std::atomic<int>, 4> progChangeVal;
     std::array<std::atomic<int>, 4> progTriggerType; // 0xC0 = ProgChg, 0x90 = Note, 0xB0 = CC
     std::array<std::atomic<bool>, 4> progLearned;
+    std::array<std::atomic<int>, 4> progChannel;     // 0-based MIDI ch (default Ch2..Ch5 = 1..4; Ch1=global knobs)
     std::atomic<bool> customKnobMap{false};
 };
 

@@ -24,3 +24,7 @@
 
 ## [v0.3.2-alpha] — 2026-12-02 — Auto MIDI Channel Program Switching (`CH 1–4 AUTO`)
 - `CH 1-4 AUTO` alapértelmezett bekapcsolása (`m_autoChannelSwitch = true` + `settings_version = 2` migráció): MIDI Channel `1..4`-en érkező Note On / CC üzenetek automatikusan az `OBS PROG 1–4` programra váltanak.
+
+## [v0.3.3-alpha] — 2026-12-02 — Global Ch 1 Knobs & PROG 1–4 on Ch 2–5
+- `MidiMapping::progChannel` (`Ch 2, Ch 3, Ch 4, Ch 5` = 0-based `1..4`) hozzáadása és mentése (`settings_version = 3` migrációval).
+- A globális `Ch 1` csatornán érkező potméterek (`K1–K8`) már nem írják felül az aktív programot, míg a `Ch 2–5` padok automatikusan váltanak `PROG 1–4` között (`CH 2-5 AUTO`).

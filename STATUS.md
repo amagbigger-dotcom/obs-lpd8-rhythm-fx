@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.2-alpha` (`CH 1–4 AUTO` csatorna-alapú automatikus programváltás alapértelmezettként engedélyezve)
+- **Verzió:** `v0.3.3-alpha` (Global Ch 1 potméterek + PROG 1..4 automatikus váltás MIDI Ch 2–5 csatornákon)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

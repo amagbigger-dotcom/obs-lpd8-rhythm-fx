@@ -44,7 +44,7 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
-    obs_data_set_int(settings, "settings_version", 2);
+    obs_data_set_int(settings, "settings_version", 3);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
@@ -55,6 +55,7 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
         obs_data_set_int(settings, ("map_prog_" + idx).c_str(), map.progChangeVal[i].load(std::memory_order_acquire));
         obs_data_set_int(settings, ("map_prog_type_" + idx).c_str(), map.progTriggerType[i].load(std::memory_order_acquire));
         obs_data_set_bool(settings, ("map_prog_learned_" + idx).c_str(), map.progLearned[i].load(std::memory_order_acquire));
+        obs_data_set_int(settings, ("map_prog_ch_" + idx).c_str(), map.progChannel[i].load(std::memory_order_acquire));
     }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
@@ -107,6 +108,7 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
     auto &map = ctx->lpd8.mapping();
     if (obs_data_has_user_value(settings, "custom_knob_map"))
         map.customKnobMap.store(obs_data_get_bool(settings, "custom_knob_map"), std::memory_order_release);
+    long long cfgVer = obs_data_get_int(settings, "settings_version");
     for (int i = 0; i < 4; ++i) {
         std::string idx = std::to_string(i);
         if (obs_data_has_user_value(settings, ("map_prog_" + idx).c_str()))
@@ -115,6 +117,10 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
             map.progTriggerType[i].store(static_cast<int>(obs_data_get_int(settings, ("map_prog_type_" + idx).c_str())), std::memory_order_release);
         if (obs_data_has_user_value(settings, ("map_prog_learned_" + idx).c_str()))
             map.progLearned[i].store(obs_data_get_bool(settings, ("map_prog_learned_" + idx).c_str()), std::memory_order_release);
+        if (cfgVer >= 3 && obs_data_has_user_value(settings, ("map_prog_ch_" + idx).c_str()))
+            map.progChannel[i].store(static_cast<int>(obs_data_get_int(settings, ("map_prog_ch_" + idx).c_str())), std::memory_order_release);
+        else
+            map.progChannel[i].store(1 + i, std::memory_order_release);
     }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
@@ -127,7 +133,7 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
     }
 
     ctx->lpd8.setActiveProgram(static_cast<int>(obs_data_get_int(settings, "active_program")));
-    if (obs_data_get_int(settings, "settings_version") < 2) {
+    if (cfgVer < 3) {
         ctx->lpd8.setAutoChannelSwitch(true);
     } else {
         ctx->lpd8.setAutoChannelSwitch(obs_data_get_bool(settings, "auto_ch_switch"));
@@ -579,7 +585,7 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "settings_version", 2);
+    obs_data_set_default_int(settings, "settings_version", 3);
     obs_data_set_default_bool(settings, "auto_ch_switch", true);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
 }
