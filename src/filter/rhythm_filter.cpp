@@ -16,8 +16,7 @@ void audioCaptureCallback(void *param, obs_source_t *, const struct audio_data *
         return;
 
     const float *ch0 = reinterpret_cast<const float *>(audioData->data[0]);
-    const float *ch1 = audioData->data[1] ? reinterpret_cast<const float *>(audioData->data[1]) : nullptr;
-    ctx->audioEngine.processAudioBuffer(ch0, ch1, audioData->frames, 48000);
+    ctx->audioEngine.processAudioBuffer(ch0, audioData->frames, 48000);
 }
 
 void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
