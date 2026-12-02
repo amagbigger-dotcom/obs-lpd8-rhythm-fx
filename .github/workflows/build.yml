@@ -1,0 +1,78 @@
+name: Build Windows OBS Plugin
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout plugin repo
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Download OBS Studio headers and generate obs.lib
+        shell: pwsh
+        run: |
+          $obsVersion = "30.2.3"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\obs-sdk" | Out-Null
+
+          # 1. Clone libobs headers (shallow)
+          git clone --depth 1 --branch $obsVersion --filter=blob:none --sparse https://github.com/obsproject/obs-studio.git "$env:RUNNER_TEMP\obs-studio"
+          Push-Location "$env:RUNNER_TEMP\obs-studio"
+          git sparse-checkout set libobs
+          Pop-Location
+
+          # 2. Download official OBS Windows zip to extract obs.dll and generate obs.lib
+          $zipUrl = "https://github.com/obsproject/obs-studio/releases/download/$obsVersion/OBS-Studio-$obsVersion-Windows.zip"
+          $zipPath = "$env:RUNNER_TEMP\obs.zip"
+          Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath "$env:RUNNER_TEMP\obs-bin" -Force
+
+          $obsDll = Get-ChildItem -Path "$env:RUNNER_TEMP\obs-bin" -Filter "obs.dll" -Recurse | Select-Object -First 1
+          if (-not $obsDll) { throw "obs.dll not found in OBS release archive" }
+
+          # Generate obs.def and obs.lib from obs.dll
+          $defPath = "$env:RUNNER_TEMP\obs-sdk\obs.def"
+          "LIBRARY obs.dll" | Out-File -FilePath $defPath -Encoding ascii
+          "EXPORTS" | Out-File -FilePath $defPath -Append -Encoding ascii
+          $exports = dumpbin /EXPORTS $obsDll.FullName | Select-String -Pattern "^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)"
+          foreach ($match in $exports) {
+            $name = $match.Matches[0].Groups[1].Value
+            if ($name -ne "(forwarded") {
+              "  $name" | Out-File -FilePath $defPath -Append -Encoding ascii
+            }
+          }
+          lib /def:$defPath /out:"$env:RUNNER_TEMP\obs-sdk\obs.lib" /machine:x64
+
+      - name: Configure and Build with CMake
+        shell: pwsh
+        run: |
+          $includeDir = "$env:RUNNER_TEMP\obs-studio\libobs"
+          $obsLib = "$env:RUNNER_TEMP\obs-sdk\obs.lib"
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DLIBOBS_INCLUDE_DIR="$includeDir" `
+            -DLIBOBS_LIB="$obsLib"
+          cmake --build build --config Release
+
+      - name: Package Plugin Artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist\obs-plugins\64bit" | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist\data\obs-plugins\obs-lpd8-rhythm-fx" | Out-Null
+          Copy-Item "build\Release\obs-lpd8-rhythm-fx.dll" "dist\obs-plugins\64bit\"
+          Copy-Item "data\*" "dist\data\obs-plugins\obs-lpd8-rhythm-fx\" -Recurse
+
+      - name: Upload DLL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: obs-lpd8-rhythm-fx-windows-x64
+          path: dist/

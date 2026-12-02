@@ -1,0 +1,339 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform int effect_id;
+uniform float p1;
+uniform float p2;
+uniform float p3;
+uniform float p4;
+uniform float time_sec;
+uniform float beat_phase;
+uniform float audio_bass;
+uniform float audio_mid;
+uniform float audio_high;
+uniform float2 texel_size;
+
+sampler_state textureSampler {
+    Filter    = Linear;
+    AddressU  = Clamp;
+    AddressV  = Clamp;
+};
+
+sampler_state wrapSampler {
+    Filter    = Linear;
+    AddressU  = Mirror;
+    AddressV  = Mirror;
+};
+
+struct VertData {
+    float4 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+    VertData v_out;
+    v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+    v_out.uv  = v_in.uv;
+    return v_out;
+}
+
+float hash21(float2 p)
+{
+    p = frac(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return frac(p.x * p.y);
+}
+
+float2 rotate2D(float2 uv, float angle)
+{
+    float s = sin(angle);
+    float c = cos(angle);
+    return float2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+}
+
+float3 rgb2hsv(float3 c)
+{
+    float4 K = float4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    float4 p = lerp(float4(c.bg, K.wz), float4(c.gb, K.xy), step(c.b, c.g));
+    float4 q = lerp(float4(p.xyw, c.r), float4(c.r, p.yzx), step(p.x, c.r));
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-10;
+    return float3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+float3 hsv2rgb(float3 c)
+{
+    float4 K = float4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    float3 p = abs(frac(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * lerp(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+float4 PSMain(VertData v_in) : TARGET
+{
+    float2 uv = v_in.uv;
+    float2 center = float2(0.5, 0.5);
+    const float PI = 3.14159265;
+
+    // 0: Kaleidoscope
+    if (effect_id == 0) {
+        float segments = max(2.0, floor(2.0 + p1 * 14.0));
+        float angle_offset = p2 * 2.0 * PI;
+        float zoom = lerp(0.5, 2.5, p3);
+        float2 off = (float2(p4, p4) - 0.5) * 0.4;
+        float2 d = (uv - center) / zoom;
+        float r = length(d);
+        float a = atan2(d.y, d.x) + angle_offset;
+        float seg_angle = (2.0 * PI) / segments;
+        a = abs(fmod(a, seg_angle) - seg_angle * 0.5);
+        float2 kuv = center + off + float2(cos(a), sin(a)) * r;
+        return image.Sample(wrapSampler, kuv);
+    }
+
+    // 1: Fisheye / Barrel Distortion
+    if (effect_id == 1) {
+        float strength = (p1 - 0.5) * 3.0;
+        float zoom = lerp(0.6, 1.6, p2);
+        float ca = p3 * 0.03;
+        float2 off = (float2(p4, 0.5) - 0.5) * 0.3;
+        float2 d = (uv - center - off) / zoom;
+        float r2 = dot(d, d);
+        float f = 1.0 + strength * r2;
+        float2 fuv = center + d * f;
+        float r = image.Sample(textureSampler, fuv + d * ca).r;
+        float g = image.Sample(textureSampler, fuv).g;
+        float b = image.Sample(textureSampler, fuv - d * ca).b;
+        float a = image.Sample(textureSampler, fuv).a;
+        return float4(r, g, b, a);
+    }
+
+    // 2: RGB Grid & Channel Matrix (P1=Grid, P2=Red, P3=Green, P4=Blue)
+    if (effect_id == 2) {
+        float grid = max(1.0, floor(1.0 + p1 * 15.0));
+        float2 guv = frac(uv * grid);
+        float4 col = image.Sample(textureSampler, guv);
+        col.r *= (p2 * 2.0);
+        col.g *= (p3 * 2.0);
+        col.b *= (p4 * 2.0);
+        return saturate(col);
+    }
+
+    // 3: Wave / Ripple Warp
+    if (effect_id == 3) {
+        float amp = p1 * 0.08;
+        float freq = 4.0 + p2 * 40.0;
+        float phase = p3 * 2.0 * PI + time_sec * 3.0;
+        float radial = p4;
+        float2 d = uv - center;
+        float dist = length(d);
+        float2 wave_lin = float2(sin(uv.y * freq + phase), cos(uv.x * freq + phase)) * amp;
+        float2 wave_rad = normalize(d + 1e-5) * sin(dist * freq - phase) * amp;
+        float2 wuv = uv + lerp(wave_lin, wave_rad, radial);
+        return image.Sample(wrapSampler, wuv);
+    }
+
+    // 4: Pixelate & Mosaic
+    if (effect_id == 4) {
+        float cells = lerp(320.0, 12.0, p1);
+        float2 grid_uv = floor(uv * cells) / cells;
+        float2 cell_local = frac(uv * cells) - 0.5;
+        float4 col = image.Sample(textureSampler, grid_uv + (0.5 / cells));
+        float gap = p2 * 0.45;
+        float roundness = p3;
+        float dist = lerp(max(abs(cell_local.x), abs(cell_local.y)), length(cell_local), roundness);
+        float mask = step(dist, 0.5 - gap);
+        float levels = lerp(256.0, 3.0, p4);
+        col.rgb = floor(col.rgb * levels) / levels;
+        return float4(col.rgb * mask, col.a);
+    }
+
+    // 5: RGB Split (Chromatic Aberration)
+    if (effect_id == 5) {
+        float dist = p1 * 0.06;
+        float ang = p2 * 2.0 * PI;
+        float radial = p3 * 0.05;
+        float phase = p4 * 2.0 * PI;
+        float2 dir = float2(cos(ang), sin(ang)) * dist + (uv - center) * radial;
+        float r = image.Sample(textureSampler, uv + dir * cos(phase)).r;
+        float g = image.Sample(textureSampler, uv).g;
+        float b = image.Sample(textureSampler, uv - dir * cos(phase + 1.0)).b;
+        float a = image.Sample(textureSampler, uv).a;
+        return float4(r, g, b, a);
+    }
+
+    // 6: Cyber Slice Glitch
+    if (effect_id == 6) {
+        float slices = 4.0 + p1 * 48.0;
+        float row = floor(uv.y * slices);
+        float rnd = hash21(float2(row, floor(time_sec * 18.0)));
+        float active_slice = step(1.0 - p1, rnd);
+        float shift = (rnd - 0.5) * p2 * 0.35 * active_slice;
+        float2 block_id = floor(uv * float2(12.0, 16.0));
+        float block_rnd = hash21(block_id + floor(time_sec * 12.0));
+        if (block_rnd < p3 * 0.35) {
+            shift += (block_rnd - 0.2) * 0.2;
+        }
+        float4 col = image.Sample(wrapSampler, float2(uv.x + shift, uv.y));
+        if (active_slice > 0.5 && rnd > (1.0 - p4 * 0.5)) {
+            col.rgb = 1.0 - col.rgb;
+        }
+        return col;
+    }
+
+    // 7: Swirl / Twirl
+    if (effect_id == 7) {
+        float twist = (p1 - 0.5) * 12.0;
+        float radius = max(0.05, p2 * 1.2);
+        float zoom = lerp(1.0, 1.8, p3);
+        float2 off = (float2(p4, 0.5) - 0.5) * 0.3;
+        float2 d = (uv - center - off) / zoom;
+        float dist = length(d);
+        if (dist < radius) {
+            float pct = (radius - dist) / radius;
+            float theta = pct * pct * twist;
+            d = rotate2D(d, theta);
+        }
+        return image.Sample(wrapSampler, center + off + d);
+    }
+
+    // 8: Quad Mirror & Symmetry
+    if (effect_id == 8) {
+        float2 muv = uv;
+        if (p1 < 0.25) {
+            muv.x = abs(muv.x - 0.5) + 0.5;
+        } else if (p1 < 0.5) {
+            muv.y = abs(muv.y - 0.5) + 0.5;
+        } else if (p1 < 0.75) {
+            muv = abs(muv - 0.5) * 2.0;
+        } else {
+            muv = abs(muv - 0.5) * 2.0;
+            if (muv.x > muv.y) muv = muv.yx;
+        }
+        float2 pan = (float2(p2, p2) - 0.5) * 0.5;
+        float ang = p3 * 2.0 * PI;
+        float scale = lerp(0.5, 2.0, p4);
+        muv = center + rotate2D((muv - center) / scale, ang) + pan;
+        return image.Sample(wrapSampler, muv);
+    }
+
+    // 9: Beat Zoom & Camera Shake
+    if (effect_id == 9) {
+        float zoom = 1.0 + p1 * 0.65;
+        float shake_amt = p2 * 0.06;
+        float2 shake = float2(
+            hash21(float2(time_sec * 31.0, 1.0)) - 0.5,
+            hash21(float2(2.0, time_sec * 29.0)) - 0.5
+        ) * shake_amt;
+        float roll = (p3 - 0.5) * 0.4;
+        float2 zuv = center + rotate2D((uv - center) / zoom, roll) + shake;
+        float4 col = image.Sample(wrapSampler, zuv);
+        if (p4 > 0.01) {
+            float2 dir = (uv - center) * p4 * 0.03;
+            col += image.Sample(wrapSampler, zuv - dir);
+            col += image.Sample(wrapSampler, zuv - dir * 2.0);
+            col /= 3.0;
+        }
+        return col;
+    }
+
+    // 10: CRT & VHS Tape
+    if (effect_id == 10) {
+        float tracking = sin(uv.y * 25.0 + time_sec * 8.0) * p2 * 0.025;
+        float2 vuv = float2(uv.x + tracking, uv.y);
+        float bleed = p4 * 0.015;
+        float r = image.Sample(wrapSampler, vuv + float2(bleed, 0.0)).r;
+        float g = image.Sample(wrapSampler, vuv).g;
+        float b = image.Sample(wrapSampler, vuv - float2(bleed, 0.0)).b;
+        float4 col = float4(r, g, b, image.Sample(wrapSampler, vuv).a);
+        float scan = sin(uv.y * 480.0 * PI) * 0.5 + 0.5;
+        col.rgb *= lerp(1.0, scan, p1 * 0.65);
+        float grain = (hash21(uv * 500.0 + time_sec * 60.0) - 0.5) * p3 * 0.35;
+        col.rgb += grain;
+        return saturate(col);
+    }
+
+    // 11: Tunnel / Infinite Zoom
+    if (effect_id == 11) {
+        float depth = p1 * 4.0 + time_sec * 0.5;
+        float rot = p2 * 2.0 * PI;
+        float curve = lerp(0.5, 2.0, p3);
+        float2 d = uv - center;
+        float r = pow(max(length(d), 1e-4), curve);
+        float a = atan2(d.y, d.x) + rot * (1.0 - r);
+        float z = frac(1.0 / (r * 2.5 + 0.1) + depth);
+        float2 tuv = float2(frac(a / (2.0 * PI) + 0.5), z);
+        float4 col = image.Sample(wrapSampler, tuv);
+        col.rgb *= lerp(1.0, saturate(r * 2.5), p4);
+        return col;
+    }
+
+    // 12: Hue Shift & Solarize
+    if (effect_id == 12) {
+        float4 col = image.Sample(textureSampler, uv);
+        float3 hsv = rgb2hsv(col.rgb);
+        hsv.x = frac(hsv.x + p1);
+        hsv.y = saturate(hsv.y * (p2 * 2.0));
+        float3 rgb = hsv2rgb(hsv);
+        if (p3 > 0.01) {
+            float thresh = 1.0 - p3 * 0.85;
+            rgb = lerp(rgb, abs(rgb - thresh) / max(thresh, 0.05), p3);
+        }
+        float contrast = lerp(0.5, 2.2, p4);
+        rgb = (rgb - 0.5) * contrast + 0.5;
+        return float4(saturate(rgb), col.a);
+    }
+
+    // 13: Halftone & Dot Matrix
+    if (effect_id == 13) {
+        float4 col = image.Sample(textureSampler, uv);
+        float freq = lerp(180.0, 24.0, p1);
+        float ang = p3 * PI;
+        float2 ruv = rotate2D(uv - center, ang) * freq;
+        float2 cell = frac(ruv) - 0.5;
+        float luma = dot(col.rgb, float3(0.299, 0.587, 0.114));
+        luma = saturate((luma - 0.5) * lerp(0.8, 2.5, p2) + 0.5);
+        float dot_mask = step(length(cell), luma * 0.65);
+        float3 mono = float3(dot_mask, dot_mask, dot_mask);
+        float3 colored = col.rgb * dot_mask * 1.4;
+        return float4(saturate(lerp(mono, colored, p4)), col.a);
+    }
+
+    // 14: Edge Glow & Neon Outline
+    if (effect_id == 14) {
+        float2 dx = float2(texel_size.x * (1.0 + p2 * 3.0), 0.0);
+        float2 dy = float2(0.0, texel_size.y * (1.0 + p2 * 3.0));
+        float4 c  = image.Sample(textureSampler, uv);
+        float3 tl = image.Sample(textureSampler, uv - dx - dy).rgb;
+        float3 tr = image.Sample(textureSampler, uv + dx - dy).rgb;
+        float3 bl = image.Sample(textureSampler, uv - dx + dy).rgb;
+        float3 br = image.Sample(textureSampler, uv + dx + dy).rgb;
+        float3 edge = abs(tl - br) + abs(tr - bl);
+        float edge_mag = length(edge) * (p1 * 3.0);
+        float3 neon_col = hsv2rgb(float3(p4, 0.95, 1.0)) * edge_mag;
+        float3 base = c.rgb * (1.0 - p3);
+        return float4(saturate(base + neon_col), c.a);
+    }
+
+    // 15: Strobe & Shutter
+    if (effect_id == 15) {
+        float4 col = image.Sample(textureSampler, uv);
+        float depth = p1;
+        float inv_mix = p2;
+        float curve = pow(depth, lerp(0.5, 2.5, p3));
+        float3 inv_col = 1.0 - col.rgb;
+        float3 flash_col = lerp(float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0), p4);
+        float3 mixed = lerp(col.rgb, inv_col, inv_mix * curve);
+        mixed = lerp(mixed, flash_col, (1.0 - inv_mix) * curve);
+        return float4(mixed, col.a);
+    }
+
+    return image.Sample(textureSampler, uv);
+}
+
+technique Draw
+{
+    pass
+    {
+        vertex_shader = VSDefault(v_in);
+        pixel_shader  = PSMain(v_in);
+    }
+}

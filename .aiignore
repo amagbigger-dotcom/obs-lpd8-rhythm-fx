@@ -1,0 +1,21 @@
+# Context protection: exclude build outputs, binaries, IDE caches, and large SDK trees
+build/
+out/
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+deps/
+obs-studio/
+*.dll
+*.exe
+*.lib
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.log
+*.zip
+CMakeCache.txt
+CMakeFiles/

@@ -1,0 +1,330 @@
+{
+  "version": "0.1.0",
+  "controller": "Akai LPD8 mk2",
+  "programs": [
+    {
+      "program_index": 0,
+      "name": "PROG 1: Optika & Geometria",
+      "midi_channel": 1,
+      "slots": [
+        {
+          "effect": "kaleidoscope",
+          "enabled": true,
+          "p": [
+            0.35,
+            0.0,
+            0.5,
+            0.5
+          ]
+        },
+        {
+          "effect": "fisheye",
+          "enabled": false,
+          "p": [
+            0.65,
+            0.5,
+            0.3,
+            0.5
+          ]
+        },
+        {
+          "effect": "rgb_grid",
+          "enabled": false,
+          "p": [
+            0.25,
+            1.0,
+            0.85,
+            1.0
+          ]
+        },
+        {
+          "effect": "beat_zoom",
+          "enabled": true,
+          "p": [
+            0.4,
+            0.15,
+            0.0,
+            0.2
+          ]
+        }
+      ],
+      "lfos": [
+        {
+          "enabled": true,
+          "waveform": "sine",
+          "division": "1/4",
+          "depth": 0.4,
+          "target_slot": 0,
+          "target_param": 1
+        },
+        {
+          "enabled": false,
+          "waveform": "triangle",
+          "division": "1/2",
+          "depth": 0.5,
+          "target_slot": 1,
+          "target_param": 0
+        },
+        {
+          "enabled": false,
+          "waveform": "saw_up",
+          "division": "1/8",
+          "depth": 0.6,
+          "target_slot": 2,
+          "target_param": 1
+        },
+        {
+          "enabled": true,
+          "waveform": "saw_down",
+          "division": "1/4",
+          "depth": 0.5,
+          "target_slot": 3,
+          "target_param": 0
+        }
+      ]
+    },
+    {
+      "program_index": 1,
+      "name": "PROG 2: Glitch & Torzítás",
+      "midi_channel": 2,
+      "slots": [
+        {
+          "effect": "slice_glitch",
+          "enabled": true,
+          "p": [
+            0.45,
+            0.5,
+            0.3,
+            0.1
+          ]
+        },
+        {
+          "effect": "rgb_split",
+          "enabled": true,
+          "p": [
+            0.35,
+            0.0,
+            0.4,
+            0.0
+          ]
+        },
+        {
+          "effect": "wave_warp",
+          "enabled": false,
+          "p": [
+            0.4,
+            0.5,
+            0.3,
+            0.2
+          ]
+        },
+        {
+          "effect": "pixelate",
+          "enabled": false,
+          "p": [
+            0.3,
+            0.2,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "lfos": [
+        {
+          "enabled": true,
+          "waveform": "random_sh",
+          "division": "1/8",
+          "depth": 0.65,
+          "target_slot": 0,
+          "target_param": 1
+        },
+        {
+          "enabled": true,
+          "waveform": "saw_down",
+          "division": "1/4",
+          "depth": 0.5,
+          "target_slot": 1,
+          "target_param": 0
+        },
+        {
+          "enabled": false,
+          "waveform": "sine",
+          "division": "1/2",
+          "depth": 0.4,
+          "target_slot": 2,
+          "target_param": 2
+        },
+        {
+          "enabled": false,
+          "waveform": "square",
+          "division": "1/16",
+          "depth": 0.5,
+          "target_slot": 3,
+          "target_param": 0
+        }
+      ]
+    },
+    {
+      "program_index": 2,
+      "name": "PROG 3: Psychedelic & Tükör",
+      "midi_channel": 3,
+      "slots": [
+        {
+          "effect": "swirl",
+          "enabled": true,
+          "p": [
+            0.4,
+            0.6,
+            0.2,
+            0.5
+          ]
+        },
+        {
+          "effect": "quad_mirror",
+          "enabled": true,
+          "p": [
+            0.6,
+            0.5,
+            0.0,
+            0.5
+          ]
+        },
+        {
+          "effect": "tunnel",
+          "enabled": false,
+          "p": [
+            0.4,
+            0.2,
+            0.3,
+            0.2
+          ]
+        },
+        {
+          "effect": "hue_solarize",
+          "enabled": true,
+          "p": [
+            0.2,
+            0.7,
+            0.0,
+            0.5
+          ]
+        }
+      ],
+      "lfos": [
+        {
+          "enabled": true,
+          "waveform": "sine",
+          "division": "1/1",
+          "depth": 0.5,
+          "target_slot": 0,
+          "target_param": 0
+        },
+        {
+          "enabled": false,
+          "waveform": "triangle",
+          "division": "1/2",
+          "depth": 0.4,
+          "target_slot": 1,
+          "target_param": 2
+        },
+        {
+          "enabled": true,
+          "waveform": "saw_up",
+          "division": "1/4",
+          "depth": 0.6,
+          "target_slot": 2,
+          "target_param": 0
+        },
+        {
+          "enabled": true,
+          "waveform": "saw_up",
+          "division": "1/1",
+          "depth": 0.8,
+          "target_slot": 3,
+          "target_param": 0
+        }
+      ]
+    },
+    {
+      "program_index": 3,
+      "name": "PROG 4: Retro & Klub",
+      "midi_channel": 4,
+      "slots": [
+        {
+          "effect": "crt_vhs",
+          "enabled": true,
+          "p": [
+            0.45,
+            0.3,
+            0.25,
+            0.4
+          ]
+        },
+        {
+          "effect": "halftone",
+          "enabled": false,
+          "p": [
+            0.5,
+            0.6,
+            0.25,
+            0.8
+          ]
+        },
+        {
+          "effect": "edge_glow",
+          "enabled": false,
+          "p": [
+            0.7,
+            0.3,
+            0.4,
+            0.5
+          ]
+        },
+        {
+          "effect": "strobe_shutter",
+          "enabled": true,
+          "p": [
+            0.5,
+            0.2,
+            0.4,
+            0.5
+          ]
+        }
+      ],
+      "lfos": [
+        {
+          "enabled": true,
+          "waveform": "triangle",
+          "division": "1/4",
+          "depth": 0.35,
+          "target_slot": 0,
+          "target_param": 1
+        },
+        {
+          "enabled": false,
+          "waveform": "sine",
+          "division": "1/2",
+          "depth": 0.4,
+          "target_slot": 1,
+          "target_param": 0
+        },
+        {
+          "enabled": false,
+          "waveform": "saw_up",
+          "division": "1/4",
+          "depth": 0.6,
+          "target_slot": 2,
+          "target_param": 3
+        },
+        {
+          "enabled": true,
+          "waveform": "square",
+          "division": "1/8",
+          "depth": 0.75,
+          "target_slot": 3,
+          "target_param": 0
+        }
+      ]
+    }
+  ]
+}
