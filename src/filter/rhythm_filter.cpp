@@ -44,15 +44,19 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
-    obs_data_set_int(settings, "settings_version", 7);
+    obs_data_set_int(settings, "settings_version", 8);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_bool(settings, "pad_sync_mode", ctx->lpd8.isPadSyncMode());
     obs_data_set_bool(settings, "cc_focus_mode", ctx->lpd8.isCcFocusMode());
+    obs_data_set_double(settings, "global_audio_beat", ctx->lpd8.getGlobalAudioBeat());
+    obs_data_set_double(settings, "global_audio_bass", ctx->lpd8.getGlobalAudioBass());
+    obs_data_set_double(settings, "global_audio_high", ctx->lpd8.getGlobalAudioHigh());
+    obs_data_set_int(settings, "transition_loops", ctx->lpd8.getTransitionLoops());
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
     const auto &map = ctx->lpd8.mapping();
     obs_data_set_bool(settings, "custom_knob_map", map.customKnobMap.load(std::memory_order_acquire));
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < midi::Lpd8Controller::kNumPrograms; ++i) {
         std::string idx = std::to_string(i);
         obs_data_set_int(settings, ("map_prog_" + idx).c_str(), map.progChangeVal[i].load(std::memory_order_acquire));
         obs_data_set_int(settings, ("map_prog_type_" + idx).c_str(), map.progTriggerType[i].load(std::memory_order_acquire));
@@ -111,7 +115,7 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
     if (obs_data_has_user_value(settings, "custom_knob_map"))
         map.customKnobMap.store(obs_data_get_bool(settings, "custom_knob_map"), std::memory_order_release);
     long long cfgVer = obs_data_get_int(settings, "settings_version");
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < midi::Lpd8Controller::kNumPrograms; ++i) {
         std::string idx = std::to_string(i);
         if (obs_data_has_user_value(settings, ("map_prog_" + idx).c_str()))
             map.progChangeVal[i].store(static_cast<int>(obs_data_get_int(settings, ("map_prog_" + idx).c_str())), std::memory_order_release);
@@ -148,6 +152,13 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
         ctx->lpd8.setCcFocusMode(obs_data_get_bool(settings, "cc_focus_mode"));
     }
 
+    if (cfgVer >= 8) {
+        ctx->lpd8.setGlobalAudioBeat(static_cast<float>(obs_data_get_double(settings, "global_audio_beat")));
+        ctx->lpd8.setGlobalAudioBass(static_cast<float>(obs_data_get_double(settings, "global_audio_bass")));
+        ctx->lpd8.setGlobalAudioHigh(static_cast<float>(obs_data_get_double(settings, "global_audio_high")));
+        ctx->lpd8.setTransitionLoops(static_cast<int>(obs_data_get_int(settings, "transition_loops")));
+    }
+
     for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
         auto &prog = ctx->lpd8.program(p);
         std::string pPrefix = "prog" + std::to_string(p) + "_";
@@ -159,6 +170,11 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
             if (obs_data_has_user_value(settings, (sPrefix + "enabled").c_str()))
                 prog.slotEnabled[s].store(obs_data_get_bool(settings, (sPrefix + "enabled").c_str()), std::memory_order_release);
             for (int k = 0; k < 8; ++k) {
+                if (cfgVer < 8 && k >= 5) {
+                    // Migrate old K6-K8 audio defaults (0.5) to clean K6=0, K7=0.5, K8=0 post defaults
+                    prog.slotParams[s][k].store((k == 6) ? 0.5f : 0.0f, std::memory_order_release);
+                    continue;
+                }
                 std::string key = sPrefix + "p" + std::to_string(k);
                 if (obs_data_has_user_value(settings, key.c_str())) {
                     prog.slotParams[s][k].store(static_cast<float>(obs_data_get_double(settings, key.c_str())), std::memory_order_release);
@@ -283,16 +299,24 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
         ctx->paramP2        = gs_effect_get_param_by_name(ctx->effect, "p2");
         ctx->paramP3        = gs_effect_get_param_by_name(ctx->effect, "p3");
         ctx->paramP4        = gs_effect_get_param_by_name(ctx->effect, "p4");
-        ctx->paramWetDry    = gs_effect_get_param_by_name(ctx->effect, "wet_dry");
-        ctx->paramTime      = gs_effect_get_param_by_name(ctx->effect, "time_sec");
-        ctx->paramBeatPhase = gs_effect_get_param_by_name(ctx->effect, "beat_phase");
-        ctx->paramAudioBass = gs_effect_get_param_by_name(ctx->effect, "audio_bass");
-        ctx->paramAudioMid  = gs_effect_get_param_by_name(ctx->effect, "audio_mid");
-        ctx->paramAudioHigh = gs_effect_get_param_by_name(ctx->effect, "audio_high");
-        ctx->paramTexelSize = gs_effect_get_param_by_name(ctx->effect, "texel_size");
+        ctx->paramWetDry     = gs_effect_get_param_by_name(ctx->effect, "wet_dry");
+        ctx->paramAddGlow    = gs_effect_get_param_by_name(ctx->effect, "fx_add_glow");
+        ctx->paramBoost      = gs_effect_get_param_by_name(ctx->effect, "fx_boost");
+        ctx->paramMask       = gs_effect_get_param_by_name(ctx->effect, "fx_mask");
+        ctx->paramCrossfade  = gs_effect_get_param_by_name(ctx->effect, "crossfade");
+        ctx->paramBlendImage = gs_effect_get_param_by_name(ctx->effect, "blend_image");
+        ctx->paramTime       = gs_effect_get_param_by_name(ctx->effect, "time_sec");
+        ctx->paramBeatPhase  = gs_effect_get_param_by_name(ctx->effect, "beat_phase");
+        ctx->paramAudioBass  = gs_effect_get_param_by_name(ctx->effect, "audio_bass");
+        ctx->paramAudioMid   = gs_effect_get_param_by_name(ctx->effect, "audio_mid");
+        ctx->paramAudioHigh  = gs_effect_get_param_by_name(ctx->effect, "audio_high");
+        ctx->paramTexelSize  = gs_effect_get_param_by_name(ctx->effect, "texel_size");
     }
-    ctx->texRenderA = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-    ctx->texRenderB = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderA     = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderB     = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderInput = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderOld   = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderNew   = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     obs_leave_graphics();
     bfree(effectPath);
 
@@ -319,6 +343,12 @@ void filterDestroy(void *data)
         gs_texrender_destroy(ctx->texRenderA);
     if (ctx->texRenderB)
         gs_texrender_destroy(ctx->texRenderB);
+    if (ctx->texRenderInput)
+        gs_texrender_destroy(ctx->texRenderInput);
+    if (ctx->texRenderOld)
+        gs_texrender_destroy(ctx->texRenderOld);
+    if (ctx->texRenderNew)
+        gs_texrender_destroy(ctx->texRenderNew);
     if (ctx->effect)
         gs_effect_destroy(ctx->effect);
     obs_leave_graphics();
@@ -326,18 +356,23 @@ void filterDestroy(void *data)
     delete ctx;
 }
 
-void filterTick(void *data, float seconds)
+inline float smoothstep01(float x)
 {
-    auto *ctx = static_cast<RhythmFilterContext *>(data);
-    ctx->totalTimeSec += seconds;
+    float t = std::clamp(x, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
 
-    ctx->lpd8.updateHoldTimers();
-    ctx->midiEngine.updateFallbackClock(seconds);
-    ctx->audioEngine.updateTick(seconds);
-
-    const midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
-
-    // Sync active program's LFO configs to LfoEngine
+void evaluateProgramParams(RhythmFilterContext *ctx,
+                           const midi::ProgramState &prog,
+                           mod::LfoEngine &lfoEngine,
+                           double beatPos,
+                           float seconds,
+                           float audioBeat,
+                           float audioBass,
+                           float audioHigh,
+                           std::array<std::array<float, 8>, 4> &outParams,
+                           std::array<std::atomic<float>, 4> *outLfoVals)
+{
     for (int l = 0; l < 4; ++l) {
         const auto &lfo = prog.lfos[l];
         mod::LfoConfig cfg;
@@ -348,34 +383,30 @@ void filterTick(void *data, float seconds)
         cfg.smoothing = lfo.smoothing.load(std::memory_order_acquire);
         cfg.drift = lfo.drift.load(std::memory_order_acquire);
         cfg.bipolar = lfo.bipolar.load(std::memory_order_acquire);
-        ctx->lfoEngine.setConfig(l, cfg);
+        lfoEngine.setConfig(l, cfg);
     }
 
-    double beatPos = ctx->midiEngine.getBeatPosition();
-    ctx->lfoEngine.update(beatPos, seconds);
+    lfoEngine.update(beatPos, seconds);
 
-    // Start with base knob values [slot][0..7]
     for (int s = 0; s < 4; ++s) {
         for (int k = 0; k < 8; ++k) {
-            ctx->evaluatedParams[s][k] = prog.slotParams[s][k].load(std::memory_order_acquire);
+            outParams[s][k] = prog.slotParams[s][k].load(std::memory_order_acquire);
         }
     }
 
-    // Apply 4x4x8 LFO Modulation Matrix (master depth * per-target bipolar modAmount)
-    float audioBeat = ctx->audioEngine.getBeatPulse();
-    float audioBass = ctx->audioEngine.getBass();
-    float audioHigh = ctx->audioEngine.getHigh();
     float audioRhythmGate = std::clamp(audioBeat * 1.2f + audioBass * 0.8f, 0.0f, 1.5f);
 
     for (int l = 0; l < 4; ++l) {
         const auto &lfo = prog.lfos[l];
         bool enabled = lfo.enabled.load(std::memory_order_acquire);
         float depth = lfo.depth.load(std::memory_order_acquire);
-        float rawLfo = ctx->lfoEngine.getValue(l);
+        float rawLfo = lfoEngine.getValue(l);
         float audioMix = lfo.audioSyncMix.load(std::memory_order_acquire);
         float gate = (1.0f - audioMix) + audioMix * audioRhythmGate;
         float finalLfo = enabled ? (rawLfo * depth * gate) : 0.0f;
-        ctx->evaluatedLfoValues[l].store(finalLfo, std::memory_order_release);
+        if (outLfoVals) {
+            (*outLfoVals)[l].store(finalLfo, std::memory_order_release);
+        }
 
         if (!enabled || depth <= 0.0001f)
             continue;
@@ -384,22 +415,24 @@ void filterTick(void *data, float seconds)
             for (int k = 0; k < 8; ++k) {
                 float modAmt = prog.modMatrix[l][s][k].load(std::memory_order_acquire);
                 if (std::abs(modAmt) > 0.0001f) {
-                    ctx->evaluatedParams[s][k] += finalLfo * modAmt;
+                    outParams[s][k] += finalLfo * modAmt;
                 }
             }
         }
     }
 
-    // Apply per-slot Audio mod (K6..K8 -> P1, P1, P2)
-    for (int s = 0; s < 4; ++s) {
-        float beatAmt = (std::clamp(ctx->evaluatedParams[s][5], 0.0f, 1.0f) - 0.5f) * 2.0f;
-        float bassAmt = (std::clamp(ctx->evaluatedParams[s][6], 0.0f, 1.0f) - 0.5f) * 2.0f;
-        float highAmt = (std::clamp(ctx->evaluatedParams[s][7], 0.0f, 1.0f) - 0.5f) * 2.0f;
-        ctx->evaluatedParams[s][0] += audioBeat * beatAmt + audioBass * bassAmt;
-        ctx->evaluatedParams[s][1] += audioHigh * highAmt;
+    // Apply 3 Global Audio Sliders (Beat/Bass -> P1, High -> P2 across active FX)
+    float gBeat = ctx->lpd8.getGlobalAudioBeat();
+    float gBass = ctx->lpd8.getGlobalAudioBass();
+    float gHigh = ctx->lpd8.getGlobalAudioHigh();
+    if (std::abs(gBeat) > 0.001f || std::abs(gBass) > 0.001f || std::abs(gHigh) > 0.001f) {
+        for (int s = 0; s < 4; ++s) {
+            outParams[s][0] += audioBeat * gBeat + audioBass * gBass;
+            outParams[s][1] += audioHigh * gHigh;
+        }
     }
 
-    // Apply Global Audio-Reactive modulations
+    // Apply Optional Global Audio-Reactive OBS Properties routings
     for (int r = 0; r < 2; ++r) {
         const mod::AudioRouting &route = ctx->audioRoutings[r];
         float modSignal = 0.0f;
@@ -413,17 +446,208 @@ void filterTick(void *data, float seconds)
         if (route.source != mod::AudioModSource::None) {
             int s = route.targetSlot & 3;
             int p = route.targetParam & 3;
-            ctx->evaluatedParams[s][p] += modSignal * route.amount;
+            outParams[s][p] += modSignal * route.amount;
         }
     }
 
-    // Clamp final parameters to 0.0 .. 1.0 and publish for UI ModDial live dot
     for (int s = 0; s < 4; ++s) {
         for (int k = 0; k < 8; ++k) {
-            ctx->evaluatedParams[s][k] = std::clamp(ctx->evaluatedParams[s][k], 0.0f, 1.0f);
+            outParams[s][k] = std::clamp(outParams[s][k], 0.0f, 1.0f);
+        }
+    }
+}
+
+void filterTick(void *data, float seconds)
+{
+    auto *ctx = static_cast<RhythmFilterContext *>(data);
+    ctx->totalTimeSec += seconds;
+
+    ctx->lpd8.updateHoldTimers();
+    ctx->midiEngine.updateFallbackClock(seconds);
+    ctx->audioEngine.updateTick(seconds);
+
+    int curProg = ctx->lpd8.getActiveProgram();
+
+    if (!ctx->morphInitialized) {
+        for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
+            const auto &pr = ctx->lpd8.program(p);
+            for (int s = 0; s < 4; ++s) {
+                ctx->slotFade[p][s] = pr.slotEnabled[s].load(std::memory_order_acquire) ? 1.0f : 0.0f;
+                ctx->lastObservedEffects[p][s] = pr.slotEffectId[s].load(std::memory_order_acquire);
+            }
+        }
+        ctx->targetProg = curProg;
+        ctx->morphInitialized = true;
+    }
+
+    const midi::ProgramState &prog = ctx->lpd8.program(curProg);
+    double bpm = ctx->midiEngine.hasExternalClock() ? ctx->midiEngine.getDetectedBpm() : ctx->midiEngine.getInternalBpm();
+    double deltaBeats = static_cast<double>(seconds) * (bpm / 60.0);
+    int loops = ctx->lpd8.getTransitionLoops(); // 1 loop = 16 steps = 4 beats
+    float step = (loops <= 0) ? 1.0f : static_cast<float>(deltaBeats / (static_cast<double>(loops) * 4.0));
+
+    bool progChanged = (curProg != ctx->targetProg);
+    bool slotEffectSwapped = false;
+    if (!progChanged) {
+        for (int s = 0; s < 4; ++s) {
+            int curEff = prog.slotEffectId[s].load(std::memory_order_acquire);
+            if (curEff != ctx->lastObservedEffects[curProg][s]) {
+                slotEffectSwapped = true;
+                break;
+            }
+        }
+    }
+
+    if (progChanged || slotEffectSwapped) {
+        if (loops > 0) {
+            // Capture current rendered state as outgoing morph branch
+            bool keepOldBranch = (ctx->morphActive && ctx->progMorph < 0.5f);
+            if (!keepOldBranch) {
+                for (int s = 0; s < 4; ++s) {
+                    ctx->fromFades[s] = smoothstep01(ctx->slotFade[ctx->targetProg][s]);
+                    ctx->fromEffectIds[s] = ctx->lastObservedEffects[ctx->targetProg][s];
+                    ctx->fromEvaluatedParams[s] = ctx->evaluatedParams[s];
+                }
+                ctx->fromProg = progChanged ? ctx->targetProg : -1;
+            }
+            ctx->progMorph = 0.0f;
+            ctx->morphActive = true;
+        } else {
+            ctx->morphActive = false;
+            ctx->progMorph = 1.0f;
+        }
+        ctx->targetProg = curProg;
+        for (int s = 0; s < 4; ++s) {
+            ctx->lastObservedEffects[curProg][s] = prog.slotEffectId[s].load(std::memory_order_acquire);
+        }
+    }
+
+    // Advance slot ON/OFF fades for all slots in active program
+    for (int s = 0; s < 4; ++s) {
+        float target = prog.slotEnabled[s].load(std::memory_order_acquire) ? 1.0f : 0.0f;
+        float cur = ctx->slotFade[curProg][s];
+        if (cur < target)
+            cur = std::min(target, cur + step);
+        else if (cur > target)
+            cur = std::max(target, cur - step);
+        ctx->slotFade[curProg][s] = cur;
+        ctx->renderSlotFades[s] = smoothstep01(cur);
+        ctx->renderSlotEffectIds[s] = prog.slotEffectId[s].load(std::memory_order_acquire);
+    }
+
+    // Advance program/effect morph
+    if (ctx->morphActive) {
+        ctx->progMorph = std::min(1.0f, ctx->progMorph + step);
+        ctx->morphAlpha = smoothstep01(ctx->progMorph);
+        if (ctx->progMorph >= 1.0f) {
+            ctx->morphActive = false;
+            ctx->fromProg = -1;
+        }
+    } else {
+        ctx->morphAlpha = 1.0f;
+    }
+
+    double beatPos = ctx->midiEngine.getBeatPosition();
+    float audioBeat = ctx->audioEngine.getBeatPulse();
+    float audioBass = ctx->audioEngine.getBass();
+    float audioHigh = ctx->audioEngine.getHigh();
+
+    evaluateProgramParams(ctx, prog, ctx->lfoEngine, beatPos, seconds, audioBeat, audioBass, audioHigh,
+                          ctx->evaluatedParams, &ctx->evaluatedLfoValues);
+
+    if (ctx->morphActive && ctx->fromProg >= 0) {
+        evaluateProgramParams(ctx, ctx->lpd8.program(ctx->fromProg), ctx->prevLfoEngine, beatPos, seconds,
+                              audioBeat, audioBass, audioHigh, ctx->fromEvaluatedParams, nullptr);
+    }
+
+    for (int s = 0; s < 4; ++s) {
+        for (int k = 0; k < 8; ++k) {
             ctx->displayModParams[s][k].store(ctx->evaluatedParams[s][k], std::memory_order_release);
         }
     }
+}
+
+gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
+                                gs_texrender_t *inputRt,
+                                uint32_t width,
+                                uint32_t height,
+                                const std::array<int, 4> &effIds,
+                                const std::array<float, 4> &fades,
+                                const std::array<std::array<float, 8>, 4> &params,
+                                float beatPhase,
+                                const struct vec2 &texelSize,
+                                gs_texrender_t *finalTarget)
+{
+    int activeSlots[4];
+    int activeCount = 0;
+    for (int s = 0; s < 4; ++s) {
+        if (fades[s] > 0.001f) {
+            activeSlots[activeCount++] = s;
+        }
+    }
+
+    gs_texture_t *inputTex = gs_texrender_get_texture(inputRt);
+    if (activeCount == 0) {
+        if (!finalTarget && inputTex) {
+            while (gs_effect_loop(obs_get_base_effect(OBS_EFFECT_DEFAULT), "Draw")) {
+                gs_effect_set_texture(gs_effect_get_param_by_name(obs_get_base_effect(OBS_EFFECT_DEFAULT), "image"), inputTex);
+                gs_draw_sprite(inputTex, 0, width, height);
+            }
+        }
+        return inputTex;
+    }
+
+    struct vec4 clearColor;
+    vec4_zero(&clearColor);
+
+    gs_texture_t *currentTex = inputTex;
+    gs_texrender_t *pingTarget = ctx->texRenderA;
+
+    for (int i = 0; i < activeCount; ++i) {
+        int slotIdx = activeSlots[i];
+        bool isLastPass = (i == activeCount - 1);
+        gs_texrender_t *rtTarget = isLastPass ? finalTarget : pingTarget;
+
+        if (rtTarget) {
+            gs_texrender_reset(rtTarget);
+            if (!gs_texrender_begin(rtTarget, width, height))
+                break;
+            gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
+            gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
+        }
+
+        float wetDry = params[slotIdx][4] * fades[slotIdx];
+        if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, currentTex);
+        if (ctx->paramEffectId) gs_effect_set_int(ctx->paramEffectId, effIds[slotIdx]);
+        if (ctx->paramP1) gs_effect_set_float(ctx->paramP1, params[slotIdx][0]);
+        if (ctx->paramP2) gs_effect_set_float(ctx->paramP2, params[slotIdx][1]);
+        if (ctx->paramP3) gs_effect_set_float(ctx->paramP3, params[slotIdx][2]);
+        if (ctx->paramP4) gs_effect_set_float(ctx->paramP4, params[slotIdx][3]);
+        if (ctx->paramWetDry) gs_effect_set_float(ctx->paramWetDry, wetDry);
+        if (ctx->paramAddGlow) gs_effect_set_float(ctx->paramAddGlow, params[slotIdx][5]);
+        if (ctx->paramBoost) gs_effect_set_float(ctx->paramBoost, params[slotIdx][6]);
+        if (ctx->paramMask) gs_effect_set_float(ctx->paramMask, params[slotIdx][7]);
+        if (ctx->paramTime) gs_effect_set_float(ctx->paramTime, ctx->totalTimeSec);
+        if (ctx->paramBeatPhase) gs_effect_set_float(ctx->paramBeatPhase, beatPhase);
+        if (ctx->paramAudioBass) gs_effect_set_float(ctx->paramAudioBass, ctx->audioEngine.getBass());
+        if (ctx->paramAudioMid) gs_effect_set_float(ctx->paramAudioMid, ctx->audioEngine.getMid());
+        if (ctx->paramAudioHigh) gs_effect_set_float(ctx->paramAudioHigh, ctx->audioEngine.getHigh());
+        if (ctx->paramTexelSize) gs_effect_set_vec2(ctx->paramTexelSize, &texelSize);
+
+        while (gs_effect_loop(ctx->effect, "Draw")) {
+            gs_draw_sprite(currentTex, 0, width, height);
+        }
+
+        if (rtTarget) {
+            gs_texrender_end(rtTarget);
+            currentTex = gs_texrender_get_texture(rtTarget);
+            if (!isLastPass) {
+                pingTarget = (pingTarget == ctx->texRenderA) ? ctx->texRenderB : ctx->texRenderA;
+            }
+        }
+    }
+
+    return currentTex;
 }
 
 void filterRender(void *data, gs_effect_t *)
@@ -444,23 +668,21 @@ void filterRender(void *data, gs_effect_t *)
         return;
     }
 
-    const midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
-
-    int activeSlots[4];
-    int activeCount = 0;
+    bool anyNew = false;
     for (int s = 0; s < 4; ++s) {
-        if (prog.slotEnabled[s].load(std::memory_order_acquire)) {
-            activeSlots[activeCount++] = s;
+        if (ctx->renderSlotFades[s] > 0.001f) {
+            anyNew = true;
+            break;
         }
     }
 
-    if (activeCount == 0) {
+    if (!ctx->morphActive && !anyNew) {
         obs_source_skip_video_filter(ctx->source);
         return;
     }
 
-    gs_texrender_reset(ctx->texRenderA);
-    if (!gs_texrender_begin(ctx->texRenderA, width, height)) {
+    gs_texrender_reset(ctx->texRenderInput);
+    if (!gs_texrender_begin(ctx->texRenderInput, width, height)) {
         obs_source_skip_video_filter(ctx->source);
         return;
     }
@@ -469,49 +691,30 @@ void filterRender(void *data, gs_effect_t *)
     gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
     gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
     obs_source_video_render(target);
-    gs_texrender_end(ctx->texRenderA);
-
-    gs_texture_t *currentTex = gs_texrender_get_texture(ctx->texRenderA);
-    gs_texrender_t *nextRenderTarget = ctx->texRenderB;
+    gs_texrender_end(ctx->texRenderInput);
 
     float beatPhase = static_cast<float>(std::fmod(ctx->midiEngine.getBeatPosition(), 1.0));
     struct vec2 texelSize = {1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
 
-    for (int i = 0; i < activeCount; ++i) {
-        int slotIdx = activeSlots[i];
-        bool isLastPass = (i == activeCount - 1);
+    if (!ctx->morphActive) {
+        renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                          ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                          beatPhase, texelSize, nullptr);
+    } else {
+        gs_texture_t *oldTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                                                 ctx->fromEffectIds, ctx->fromFades, ctx->fromEvaluatedParams,
+                                                 beatPhase, texelSize, ctx->texRenderOld);
+        gs_texture_t *newTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                                                 ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                                                 beatPhase, texelSize, ctx->texRenderNew);
 
-        if (!isLastPass) {
-            gs_texrender_reset(nextRenderTarget);
-            if (!gs_texrender_begin(nextRenderTarget, width, height))
-                break;
-            gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
-            gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
-        }
-
-        float wetDry = ctx->evaluatedParams[slotIdx][4];
-        if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, currentTex);
-        if (ctx->paramEffectId) gs_effect_set_int(ctx->paramEffectId, prog.slotEffectId[slotIdx].load(std::memory_order_acquire));
-        if (ctx->paramP1) gs_effect_set_float(ctx->paramP1, ctx->evaluatedParams[slotIdx][0]);
-        if (ctx->paramP2) gs_effect_set_float(ctx->paramP2, ctx->evaluatedParams[slotIdx][1]);
-        if (ctx->paramP3) gs_effect_set_float(ctx->paramP3, ctx->evaluatedParams[slotIdx][2]);
-        if (ctx->paramP4) gs_effect_set_float(ctx->paramP4, ctx->evaluatedParams[slotIdx][3]);
-        if (ctx->paramWetDry) gs_effect_set_float(ctx->paramWetDry, wetDry);
-        if (ctx->paramTime) gs_effect_set_float(ctx->paramTime, ctx->totalTimeSec);
-        if (ctx->paramBeatPhase) gs_effect_set_float(ctx->paramBeatPhase, beatPhase);
-        if (ctx->paramAudioBass) gs_effect_set_float(ctx->paramAudioBass, ctx->audioEngine.getBass());
-        if (ctx->paramAudioMid) gs_effect_set_float(ctx->paramAudioMid, ctx->audioEngine.getMid());
-        if (ctx->paramAudioHigh) gs_effect_set_float(ctx->paramAudioHigh, ctx->audioEngine.getHigh());
-        if (ctx->paramTexelSize) gs_effect_set_vec2(ctx->paramTexelSize, &texelSize);
-
-        while (gs_effect_loop(ctx->effect, "Draw")) {
-            gs_draw_sprite(currentTex, 0, width, height);
-        }
-
-        if (!isLastPass) {
-            gs_texrender_end(nextRenderTarget);
-            currentTex = gs_texrender_get_texture(nextRenderTarget);
-            nextRenderTarget = (nextRenderTarget == ctx->texRenderB) ? ctx->texRenderA : ctx->texRenderB;
+        if (oldTex && newTex) {
+            if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, oldTex);
+            if (ctx->paramBlendImage) gs_effect_set_texture(ctx->paramBlendImage, newTex);
+            if (ctx->paramCrossfade) gs_effect_set_float(ctx->paramCrossfade, ctx->morphAlpha);
+            while (gs_effect_loop(ctx->effect, "Blend")) {
+                gs_draw_sprite(oldTex, 0, width, height);
+            }
         }
     }
 }
@@ -594,10 +797,14 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "settings_version", 7);
+    obs_data_set_default_int(settings, "settings_version", 8);
     obs_data_set_default_bool(settings, "auto_ch_switch", true);
     obs_data_set_default_bool(settings, "pad_sync_mode", false);
     obs_data_set_default_bool(settings, "cc_focus_mode", false);
+    obs_data_set_default_double(settings, "global_audio_beat", 0.0);
+    obs_data_set_default_double(settings, "global_audio_bass", 0.0);
+    obs_data_set_default_double(settings, "global_audio_high", 0.0);
+    obs_data_set_default_int(settings, "transition_loops", 1);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
 }
 

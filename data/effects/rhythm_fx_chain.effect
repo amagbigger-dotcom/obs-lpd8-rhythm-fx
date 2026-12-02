@@ -6,6 +6,11 @@ uniform float p2;
 uniform float p3;
 uniform float p4;
 uniform float wet_dry;
+uniform float fx_add_glow;
+uniform float fx_boost;
+uniform float fx_mask;
+uniform float crossfade;
+uniform texture2d blend_image;
 uniform float time_sec;
 uniform float beat_phase;
 uniform float audio_bass;
@@ -332,11 +337,33 @@ float4 PS_Eval(VertData v_in)
 
 float4 PSMain(VertData v_in) : TARGET
 {
-    float4 fx = PS_Eval(v_in);
-    if (wet_dry >= 0.999)
-        return fx;
     float4 orig = image.Sample(textureSampler, v_in.uv);
-    return lerp(orig, fx, saturate(wet_dry));
+    float4 fx = PS_Eval(v_in);
+
+    float lumaBoost = (fx_boost - 0.5) * 2.0;
+    float3 boosted = (lumaBoost >= 0.0)
+        ? fx.rgb * (1.0 + lumaBoost * 1.15) + fx.rgb * fx.rgb * (lumaBoost * 0.35)
+        : fx.rgb * (1.0 + lumaBoost * 0.75);
+
+    float3 added = saturate(orig.rgb + boosted * 0.9);
+    float3 fxFinal = lerp(saturate(boosted), added, saturate(fx_add_glow));
+
+    float maskFactor = 1.0;
+    if (fx_mask > 0.001) {
+        float d = length(v_in.uv - float2(0.5, 0.5)) * 1.4142135;
+        float radius = lerp(1.15, 0.25, saturate(fx_mask));
+        maskFactor = 1.0 - smoothstep(radius * 0.45, radius, d);
+    }
+
+    float mixAmt = saturate(wet_dry) * maskFactor;
+    return float4(lerp(orig.rgb, fxFinal, mixAmt), lerp(orig.a, fx.a, mixAmt));
+}
+
+float4 PSBlend(VertData v_in) : TARGET
+{
+    float4 a = image.Sample(textureSampler, v_in.uv);
+    float4 b = blend_image.Sample(textureSampler, v_in.uv);
+    return lerp(a, b, saturate(crossfade));
 }
 
 technique Draw
@@ -345,5 +372,14 @@ technique Draw
     {
         vertex_shader = VSDefault(v_in);
         pixel_shader  = PSMain(v_in);
+    }
+}
+
+technique Blend
+{
+    pass
+    {
+        vertex_shader = VSDefault(v_in);
+        pixel_shader  = PSBlend(v_in);
     }
 }

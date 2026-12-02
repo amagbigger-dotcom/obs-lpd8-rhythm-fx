@@ -22,6 +22,11 @@ struct RhythmFilterContext {
     gs_eparam_t *paramP3 = nullptr;
     gs_eparam_t *paramP4 = nullptr;
     gs_eparam_t *paramWetDry = nullptr;
+    gs_eparam_t *paramAddGlow = nullptr;
+    gs_eparam_t *paramBoost = nullptr;
+    gs_eparam_t *paramMask = nullptr;
+    gs_eparam_t *paramCrossfade = nullptr;
+    gs_eparam_t *paramBlendImage = nullptr;
     gs_eparam_t *paramTime = nullptr;
     gs_eparam_t *paramBeatPhase = nullptr;
     gs_eparam_t *paramAudioBass = nullptr;
@@ -31,10 +36,14 @@ struct RhythmFilterContext {
 
     gs_texrender_t *texRenderA = nullptr;
     gs_texrender_t *texRenderB = nullptr;
+    gs_texrender_t *texRenderInput = nullptr;
+    gs_texrender_t *texRenderOld = nullptr;
+    gs_texrender_t *texRenderNew = nullptr;
 
     midi::MidiEngine midiEngine;
     midi::Lpd8Controller lpd8;
     mod::LfoEngine lfoEngine;
+    mod::LfoEngine prevLfoEngine;
     mod::AudioReactiveEngine audioEngine;
     std::array<mod::AudioRouting, 2> audioRoutings;
 
@@ -45,6 +54,22 @@ struct RhythmFilterContext {
     float totalTimeSec = 0.0f;
     // Computed final parameters for the 4 active slots [slot][0..7]
     std::array<std::array<float, 8>, 4> evaluatedParams{};
+    std::array<float, 4> renderSlotFades{1.0f, 0.0f, 0.0f, 0.0f};
+    std::array<int, 4> renderSlotEffectIds{0, 1, 2, 9};
+
+    // Outgoing state during beat-synced Program/Effect crossfade
+    bool morphInitialized = false;
+    bool morphActive = false;
+    int targetProg = 0;
+    int fromProg = -1;
+    float progMorph = 1.0f;
+    float morphAlpha = 1.0f;
+    std::array<std::array<float, 4>, 8> slotFade{};
+    std::array<std::array<int, 4>, 8> lastObservedEffects{};
+    std::array<float, 4> fromFades{};
+    std::array<int, 4> fromEffectIds{};
+    std::array<std::array<float, 8>, 4> fromEvaluatedParams{};
+
     std::array<std::array<std::atomic<float>, 8>, 4> displayModParams{};
     std::array<std::atomic<float>, 4> evaluatedLfoValues{};
 };

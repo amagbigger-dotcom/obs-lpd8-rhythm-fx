@@ -11,11 +11,11 @@ Lpd8Controller::Lpd8Controller()
     QueryPerformanceFrequency(&m_qpcFreq);
 #endif
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kNumPrograms; ++i) {
         m_mapping.progChangeVal[i].store(i, std::memory_order_relaxed);
         m_mapping.progTriggerType[i].store(0xC0, std::memory_order_relaxed);
         m_mapping.progLearned[i].store(false, std::memory_order_relaxed);
-        m_mapping.progChannel[i].store(1 + i, std::memory_order_relaxed); // Ch 2..5 (Ch 1 = global knobs)
+        m_mapping.progChannel[i].store(1 + i, std::memory_order_relaxed); // Ch 2..9 (Ch 1 = global knobs)
     }
     for (int i = 0; i < 8; ++i) {
         m_mapping.padNote[i].store(36 + i, std::memory_order_relaxed);
@@ -26,11 +26,15 @@ Lpd8Controller::Lpd8Controller()
         m_padPressQpc[i].store(0, std::memory_order_relaxed);
     }
 
-    const int defaultEffects[4][4] = {
-        {0, 1, 2, 9},   // PROG 1: Kaleidoscope, Fisheye, RGB Grid, Beat Zoom
-        {6, 5, 3, 4},   // PROG 2: Slice Glitch, RGB Split, Wave Warp, Pixelate
-        {7, 8, 11, 12}, // PROG 3: Swirl, Quad Mirror, Tunnel, Hue/Solarize
-        {10, 13, 14, 15}// PROG 4: CRT/VHS, Halftone, Edge Glow, Strobe
+    const int defaultEffects[kNumPrograms][4] = {
+        {0, 1, 2, 9},    // PROG 1: Kaleidoscope, Fisheye, RGB Grid, Beat Zoom
+        {6, 5, 3, 4},    // PROG 2: Slice Glitch, RGB Split, Wave Warp, Pixelate
+        {7, 8, 11, 12},  // PROG 3: Swirl, Quad Mirror, Tunnel, Hue/Solarize
+        {10, 13, 14, 15},// PROG 4: CRT/VHS, Halftone, Edge Glow, Strobe
+        {11, 0, 5, 14},  // PROG 5: Tunnel, Kaleidoscope, RGB Split, Edge Glow
+        {9, 7, 12, 15},  // PROG 6: Beat Zoom, Swirl, Hue/Solarize, Strobe
+        {4, 13, 2, 10},  // PROG 7: Pixelate, Halftone, RGB Grid, CRT/VHS
+        {3, 6, 8, 1}     // PROG 8: Wave Warp, Slice Glitch, Quad Mirror, Fisheye
     };
 
     const int defaultWaves[4] = {0, 1, 3, 4}; // Sine, Tri, SawDown, Square
@@ -47,9 +51,9 @@ Lpd8Controller::Lpd8Controller()
             m_programs[p].slotParams[s][2].store(desc.defaultParams[2], std::memory_order_relaxed);
             m_programs[p].slotParams[s][3].store(desc.defaultParams[3], std::memory_order_relaxed);
             m_programs[p].slotParams[s][4].store(1.0f, std::memory_order_relaxed); // Wet/Dry Mix = 100%
-            m_programs[p].slotParams[s][5].store(0.5f, std::memory_order_relaxed); // Beat->P1 = 0%
-            m_programs[p].slotParams[s][6].store(0.5f, std::memory_order_relaxed); // Bass->P1 = 0%
-            m_programs[p].slotParams[s][7].store(0.5f, std::memory_order_relaxed); // High->P2 = 0%
+            m_programs[p].slotParams[s][5].store(0.0f, std::memory_order_relaxed); // Add/Glow = 0%
+            m_programs[p].slotParams[s][6].store(0.5f, std::memory_order_relaxed); // Boost/Gamma = 100% (neutral)
+            m_programs[p].slotParams[s][7].store(0.0f, std::memory_order_relaxed); // Mask/Vignette = 0% (full frame)
         }
         for (int l = 0; l < kNumLfos; ++l) {
             auto &lfo = m_programs[p].lfos[l];
@@ -326,11 +330,11 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         for (int i = 0; i < kNumPrograms; ++i) {
             int t = m_mapping.progTriggerType[i].load(std::memory_order_acquire);
             if (t == 0xC0 && m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
-                m_activeProgram.store(i, std::memory_order_release);
+                setActiveProgram(i);
                 return;
             }
         }
-        m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
+        setActiveProgram(msg.data1 % kNumPrograms);
         return;
     }
 
@@ -339,7 +343,7 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
             if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
                 m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0x90 &&
                 m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
-                m_activeProgram.store(i, std::memory_order_release);
+                setActiveProgram(i);
                 return;
             }
         }
@@ -350,7 +354,7 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
             if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
                 m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0xB0 &&
                 m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
-                m_activeProgram.store(i, std::memory_order_release);
+                setActiveProgram(i);
                 return;
             }
         }

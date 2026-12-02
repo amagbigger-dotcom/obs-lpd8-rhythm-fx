@@ -35,7 +35,7 @@ struct LfoProgramState {
 struct ProgramState {
     std::array<std::atomic<int>, 4> slotEffectId;
     std::array<std::atomic<bool>, 4> slotEnabled;
-    // [slot][0..3 = P1..P4, 4 = Wet/Dry Mix, 5 = Audio Beat->P1, 6 = Audio Bass->P1, 7 = Audio High->P2]
+    // [slot][0..3 = P1..P4, 4 = Wet/Dry, 5 = Add/Glow, 6 = Boost/Gamma, 7 = Mask/Vignette]
     std::array<std::array<std::atomic<float>, 8>, 4> slotParams;
     std::array<LfoProgramState, 4> lfos;
     // Modulation Matrix: [lfo 0..3][slot 0..3][param 0..7], range -1.0 .. +1.0 (0.0 = off)
@@ -46,16 +46,16 @@ struct MidiMapping {
     std::array<std::atomic<int>, 8> padNote;
     std::array<std::atomic<int>, 8> padCc;
     std::array<std::atomic<int>, 8> knobCc;
-    std::array<std::atomic<int>, 4> progChangeVal;
-    std::array<std::atomic<int>, 4> progTriggerType; // 0xC0 = ProgChg, 0x90 = Note, 0xB0 = CC
-    std::array<std::atomic<bool>, 4> progLearned;
-    std::array<std::atomic<int>, 4> progChannel;     // 0-based MIDI ch (default Ch2..Ch5 = 1..4; Ch1=global knobs)
+    std::array<std::atomic<int>, 8> progChangeVal;
+    std::array<std::atomic<int>, 8> progTriggerType; // 0xC0 = ProgChg, 0x90 = Note, 0xB0 = CC
+    std::array<std::atomic<bool>, 8> progLearned;
+    std::array<std::atomic<int>, 8> progChannel;     // 0-based MIDI ch (default Ch2..Ch9 = 1..8; Ch1=global knobs)
     std::atomic<bool> customKnobMap{false};
 };
 
 class Lpd8Controller {
 public:
-    static constexpr int kNumPrograms = 4;
+    static constexpr int kNumPrograms = 8;
     static constexpr int kNumSlots = 4;
     static constexpr int kNumLfos = 4;
     static constexpr double kLongPressSec = 0.45;
@@ -80,6 +80,18 @@ public:
     bool isCcFocusMode() const { return m_ccFocusMode.load(std::memory_order_acquire); }
     void setCcFocusMode(bool en) { m_ccFocusMode.store(en, std::memory_order_release); }
 
+    // Global Audio Reactive Sliders (-1.0 .. +1.0, applied across active FX)
+    float getGlobalAudioBeat() const { return m_globalAudioBeat.load(std::memory_order_acquire); }
+    void setGlobalAudioBeat(float v) { m_globalAudioBeat.store(std::clamp(v, -1.0f, 1.0f), std::memory_order_release); }
+    float getGlobalAudioBass() const { return m_globalAudioBass.load(std::memory_order_acquire); }
+    void setGlobalAudioBass(float v) { m_globalAudioBass.store(std::clamp(v, -1.0f, 1.0f), std::memory_order_release); }
+    float getGlobalAudioHigh() const { return m_globalAudioHigh.load(std::memory_order_acquire); }
+    void setGlobalAudioHigh(float v) { m_globalAudioHigh.store(std::clamp(v, -1.0f, 1.0f), std::memory_order_release); }
+
+    // Transition length in 16-step sequencer loops: 0 (Off), 1, 2, 4, 8, 16
+    int getTransitionLoops() const { return m_transitionLoops.load(std::memory_order_acquire); }
+    void setTransitionLoops(int loops) { m_transitionLoops.store(std::clamp(loops, 0, 16), std::memory_order_release); }
+
     bool isPadHeld(int padIdx) const { return m_padHeld[padIdx & 7].load(std::memory_order_acquire); }
     uint64_t ledDirtyCounter() const { return m_ledDirtyCounter.load(std::memory_order_acquire); }
     void markLedsDirty() { m_ledDirtyCounter.fetch_add(1, std::memory_order_acq_rel); }
@@ -95,8 +107,8 @@ public:
     MidiMapping &mapping() { return m_mapping; }
     const MidiMapping &mapping() const { return m_mapping; }
 
-    ProgramState &program(int idx) { return m_programs[idx & 3]; }
-    const ProgramState &program(int idx) const { return m_programs[idx & 3]; }
+    ProgramState &program(int idx) { return m_programs[idx & 7]; }
+    const ProgramState &program(int idx) const { return m_programs[idx & 7]; }
 
 private:
     void handlePadPress(int padIdx);
@@ -114,6 +126,10 @@ private:
     std::atomic<bool> m_autoChannelSwitch{true};
     std::atomic<bool> m_padSyncMode{false};
     std::atomic<bool> m_ccFocusMode{false};
+    std::atomic<float> m_globalAudioBeat{0.0f};
+    std::atomic<float> m_globalAudioBass{0.0f};
+    std::atomic<float> m_globalAudioHigh{0.0f};
+    std::atomic<int> m_transitionLoops{1};
     std::atomic<uint64_t> m_ledDirtyCounter{1};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};

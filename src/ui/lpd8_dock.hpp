@@ -9,6 +9,7 @@ class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QSlider;
 class QTimer;
 
 namespace obs_rhythm_fx::ui {
@@ -87,6 +88,10 @@ private slots:
     void onRefreshDevicesClicked();
     void onTapTempoClicked();
     void onMidiLearnToggled(bool checked);
+    void onMorphLengthChanged(int comboIndex);
+    void onGlobalAudioChanged();
+    void onSavePresetClicked();
+    void onLoadPresetClicked();
 
 private:
     void setupUi();
@@ -101,17 +106,24 @@ private:
     QPushButton *m_refreshBtn = nullptr;
     QPushButton *m_tapBtn = nullptr;
     QPushButton *m_learnBtn = nullptr;
+    QComboBox *m_morphCombo = nullptr;
+    QPushButton *m_saveBtn = nullptr;
+    QPushButton *m_loadBtn = nullptr;
     QLabel *m_bpmLabel = nullptr;
     QLabel *m_lastMidiLabel = nullptr;
     QProgressBar *m_audioMeter = nullptr;
 
-    // Left panel: PROG 1..4, OVERVIEW, AUTO CH, Bipolar
-    std::array<QPushButton *, 4> m_progBtns{};
+    // Left panel: PROG 1..8 (2x4), OVERVIEW, AUTO CH, PAD SYNC
+    std::array<QPushButton *, 8> m_progBtns{};
     QPushButton *m_overviewBtn = nullptr;
     QPushButton *m_autoChBtn = nullptr;
     QPushButton *m_padSyncBtn = nullptr;
     QPushButton *m_bipolarBtn = nullptr;
     QLabel *m_focusBanner = nullptr;
+
+    // Global Audio Sliders below EDIT FX buttons (Beat, Bass, High)
+    std::array<QSlider *, 3> m_audioSliders{};
+    std::array<QLabel *, 3> m_audioSliderLabels{};
 
     // Center 2x4 Pads: 0..3 = PAD 1..4 (FX), 4..7 = PAD 5..8 (LFO)
     std::array<QPushButton *, 8> m_pads{};

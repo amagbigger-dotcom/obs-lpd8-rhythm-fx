@@ -43,3 +43,10 @@
 ## [v0.4.0-alpha] — 2026-12-02 — Bidirectional Akai LPD8 mk2 RGB Pad LED Sync (`MIDI Out` SysEx `0x06`)
 - `MidiEngine::findLpd8OutDeviceIndex()` és `sendPadLeds()` (`F0 47 7F 4C 06 00 30 ... F7`): hardveren hitelesített kétirányú RGB pad LED-vezérlés a `LPD8 mk2` MIDI Out porton.
 - Momentary (`PAD: HOLD`) mód alapértelmezettként (`settings_version = 7`, `CC: FÓKUSZ` eltávolítva): rövid nyomás (< `0.45 s`) ki/be kapcsol és azonnal visszaszínezi a pad LED-et (Narancs = FX, Cián/Zöld/Lila/Sárga = LFO 1–4, Fehér-arany kiemelés = aktuális K1–K8 fókusz); hosszú nyomás (`>= 0.45 s`) átviszi a 8 potmétert az adott egységre kikapcsolás nélkül.
+
+## [v0.5.0-alpha] — 2026-12-03 — 8 Programs, Beat-Synced Transitions, Global Audio Sliders & JSON Presets
+- **8 független program (`PROG 1–8`):** `2×4` programgombok (`P1–P8`), `PROG CHNG + PAD 1–8` (`0xC0`) és `CH 2–9 AUTO` csatornaváltás (`Ch 1` marad globális potméter).
+- **Tempóra szinkronizált akadásmentes átúszás (`Ki / 1 / 2 / 4 / 8 / 16` szekvenszer kör = `16 step` többszörösei):** GPU `A/B Blend` crossfade programváltáskor és effektcserénél, valamint `smoothstep` `Wet/Dry` fel/leúszás az egyedi effekt ki/be kapcsolásakor (`settings_version = 8`).
+- **3 elfektetett globális Audio csúszka (`BEAT`, `BASS`, `HIGH`)** közvetlenül az `EDIT FX` sáv alatt (`-100%..+100%`).
+- **Új effekt-paraméterek (`K6–K8` a shaderben):** `K6 Add/Glow`, `K7 Boost`, `K8 Mask/Vignette` mind a 16 effekt kimenetén.
+- **Preset fájlba mentés / visszatöltés:** `MENTÉS` és `BETÖLTÉS` JSON export/import mind a 8 programhoz.

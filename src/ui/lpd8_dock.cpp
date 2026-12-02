@@ -6,15 +6,21 @@
 #include <obs.h>
 
 #include <QComboBox>
+#include <QFile>
+#include <QFileDialog>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -362,6 +368,32 @@ void Lpd8Dock::setupUi()
     m_lastMidiLabel->setStyleSheet("color: #a1a1aa; font-size: 10px;");
     topBar->addWidget(m_lastMidiLabel);
 
+    topBar->addWidget(new QLabel("Morph:", this));
+    m_morphCombo = new QComboBox(this);
+    m_morphCombo->setFixedWidth(104);
+    m_morphCombo->setToolTip("Átúszás hossza program- és effektváltáskor (1 kör = 16 step = 4 beat)");
+    m_morphCombo->addItem("Azonnali (0)", 0);
+    m_morphCombo->addItem("1 kör (16st)", 1);
+    m_morphCombo->addItem("2 kör", 2);
+    m_morphCombo->addItem("4 kör", 4);
+    m_morphCombo->addItem("8 kör", 8);
+    m_morphCombo->addItem("16 kör", 16);
+    m_morphCombo->setCurrentIndex(1);
+    connect(m_morphCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onMorphLengthChanged);
+    topBar->addWidget(m_morphCombo);
+
+    m_saveBtn = new QPushButton("MENTÉS", this);
+    m_saveBtn->setFixedWidth(56);
+    m_saveBtn->setToolTip("Mind a 8 program + modulációk mentése JSON fájlba");
+    connect(m_saveBtn, &QPushButton::clicked, this, &Lpd8Dock::onSavePresetClicked);
+    topBar->addWidget(m_saveBtn);
+
+    m_loadBtn = new QPushButton("BETÖLTÉS", this);
+    m_loadBtn->setFixedWidth(64);
+    m_loadBtn->setToolTip("8 programos JSON preset visszatöltése");
+    connect(m_loadBtn, &QPushButton::clicked, this, &Lpd8Dock::onLoadPresetClicked);
+    topBar->addWidget(m_loadBtn);
+
     topBar->addStretch();
     root->addLayout(topBar);
 
@@ -391,36 +423,40 @@ void Lpd8Dock::setupUi()
     hwLayout->setContentsMargins(10, 10, 10, 10);
     hwLayout->setSpacing(14);
 
-    // --- Left: PROG 1..4 + OVERVIEW + AUTO CH ---
+    // --- Left: PROG 1..8 (2x4) + OVERVIEW + AUTO CH + PAD SYNC ---
     auto *leftCol = new QVBoxLayout();
     leftCol->setSpacing(5);
-    auto *progTitle = new QLabel("PROGRAMS", this);
+    auto *progTitle = new QLabel("PROGRAMS (1–8)", this);
     progTitle->setStyleSheet("border: none; color: #a1a1aa; font-size: 10px; font-weight: bold;");
     progTitle->setAlignment(Qt::AlignCenter);
     leftCol->addWidget(progTitle);
 
-    for (int p = 0; p < 4; ++p) {
-        m_progBtns[p] = new QPushButton(QString("PROG %1").arg(p + 1), this);
+    auto *progGrid = new QGridLayout();
+    progGrid->setSpacing(4);
+    for (int p = 0; p < 8; ++p) {
+        m_progBtns[p] = new QPushButton(QString("P%1").arg(p + 1), this);
         m_progBtns[p]->setCheckable(true);
-        m_progBtns[p]->setFixedSize(76, 26);
+        m_progBtns[p]->setFixedSize(36, 24);
+        m_progBtns[p]->setToolTip(QString("Program %1 (MIDI Ch%2 vagy PROG CHNG + PAD %1)").arg(p + 1).arg(p + 2));
         m_progBtns[p]->setStyleSheet(
-            "QPushButton { background-color: #27272a; border: 1px solid #3f3f46; }"
+            "QPushButton { background-color: #27272a; border: 1px solid #3f3f46; font-size: 10px; }"
             "QPushButton:checked { background-color: #ea580c; border-color: #fb923c; color: #ffffff; }"
         );
         connect(m_progBtns[p], &QPushButton::clicked, this, [this, p]() { onProgramClicked(p); });
-        leftCol->addWidget(m_progBtns[p]);
+        progGrid->addWidget(m_progBtns[p], p % 4, p / 4);
     }
+    leftCol->addLayout(progGrid);
 
     m_overviewBtn = new QPushButton("OVERVIEW", this);
-    m_overviewBtn->setFixedSize(76, 26);
+    m_overviewBtn->setFixedSize(76, 24);
     m_overviewBtn->setToolTip("K1-4 = LFO 1-4 Depth | K5-8 = FX 1-4 P1");
     connect(m_overviewBtn, &QPushButton::clicked, this, &Lpd8Dock::onOverviewClicked);
     leftCol->addWidget(m_overviewBtn);
 
-    m_autoChBtn = new QPushButton("CH 2-5 AUTO", this);
+    m_autoChBtn = new QPushButton("CH 2-9 AUTO", this);
     m_autoChBtn->setCheckable(true);
     m_autoChBtn->setFixedSize(76, 22);
-    m_autoChBtn->setToolTip("Be: Ch2=PROG1, Ch3=PROG2, Ch4=PROG3, Ch5=PROG4 (Global Ch1 a potmétereké)");
+    m_autoChBtn->setToolTip("Be: Ch2..Ch9 = PROG 1..8 (Global Ch1 a potmétereké)");
     m_autoChBtn->setStyleSheet(
         "QPushButton { font-size: 9px; background-color: #27272a; }"
         "QPushButton:checked { background-color: #0284c7; border-color: #38bdf8; }"
@@ -440,7 +476,7 @@ void Lpd8Dock::setupUi()
     connect(m_padSyncBtn, &QPushButton::toggled, this, &Lpd8Dock::onPadSyncToggled);
     leftCol->addWidget(m_padSyncBtn);
 
-    auto *progHint = new QLabel("HW: PROG 1–4\n(Ch2–Ch5)", this);
+    auto *progHint = new QLabel("HW: P1–P8\n(Ch2–9 / PC)", this);
     progHint->setAlignment(Qt::AlignCenter);
     progHint->setStyleSheet("border: none; color: #71717a; font-size: 9px;");
     progHint->setToolTip("Momentary mód: rövid nyomás = Ki/Be (+ RGB LED), hosszú nyomás = K1–K8 Fókusz.\n"
@@ -528,7 +564,44 @@ void Lpd8Dock::setupUi()
 
         padGrid->addLayout(botCell, 1, col);
     }
-    hwLayout->addLayout(padGrid);
+
+    auto *centerCol = new QVBoxLayout();
+    centerCol->setSpacing(6);
+    centerCol->addLayout(padGrid);
+
+    // 3 Global Horizontal Audio Sliders right below EDIT FX buttons
+    auto *audioBar = new QHBoxLayout();
+    audioBar->setSpacing(10);
+    static const char *audioNames[3] = {"BEAT", "BASS", "HIGH"};
+    static const char *audioColors[3] = {"#f97316", "#06b6d4", "#a855f7"};
+    for (int i = 0; i < 3; ++i) {
+        auto *itemBox = new QHBoxLayout();
+        itemBox->setSpacing(4);
+        m_audioSliderLabels[i] = new QLabel(QString("%1 0%").arg(audioNames[i]), this);
+        m_audioSliderLabels[i]->setFixedWidth(64);
+        m_audioSliderLabels[i]->setStyleSheet(QString("border: none; font-size: 10px; font-weight: bold; color: %1;").arg(audioColors[i]));
+
+        m_audioSliders[i] = new QSlider(Qt::Horizontal, this);
+        m_audioSliders[i]->setRange(-100, 100);
+        m_audioSliders[i]->setValue(0);
+        m_audioSliders[i]->setSingleStep(5);
+        m_audioSliders[i]->setFixedWidth(72);
+        m_audioSliders[i]->setToolTip(QString("Globális %1 zenei ritmus moduláció (-100%..+100%)").arg(audioNames[i]));
+        connect(m_audioSliders[i], &QSlider::valueChanged, this, &Lpd8Dock::onGlobalAudioChanged);
+
+        auto *rstBtn = new QPushButton("0", this);
+        rstBtn->setFixedSize(16, 16);
+        rstBtn->setStyleSheet("font-size: 9px; padding: 0; border-radius: 3px;");
+        rstBtn->setToolTip("Visszaállítás 0%-ra");
+        connect(rstBtn, &QPushButton::clicked, this, [this, i]() { m_audioSliders[i]->setValue(0); });
+
+        itemBox->addWidget(m_audioSliderLabels[i]);
+        itemBox->addWidget(m_audioSliders[i]);
+        itemBox->addWidget(rstBtn);
+        audioBar->addLayout(itemBox);
+    }
+    centerCol->addLayout(audioBar);
+    hwLayout->addLayout(centerCol);
 
     // --- Right: 2x4 Custom ModDials K1..K8 ---
     auto *knobGrid = new QGridLayout();
@@ -868,9 +941,8 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
     }
 
     if (t >= 1 && t <= 4) {
-        if (knobIdx >= 5) {
-            int pct = qRound((normVal - 0.5f) * 200.0f);
-            return QString("%1%2%").arg(pct > 0 ? "+" : "").arg(pct);
+        if (knobIdx == 6) {
+            return QString("%1%").arg(qRound(normVal * 200.0f)); // Boost: 0..200% (100% neutral)
         }
         return QString("%1%").arg(qRound(normVal * 100.0f));
     }
@@ -1028,11 +1100,28 @@ void Lpd8Dock::updatePadAndKnobVisuals()
     auto focusTarget = ctx->lpd8.getFocusTarget();
     int t = static_cast<int>(focusTarget);
 
-    for (int p = 0; p < 4; ++p) {
+    for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
         m_progBtns[p]->setChecked(p == progIdx);
     }
     m_autoChBtn->setChecked(ctx->lpd8.isAutoChannelSwitch());
     m_padSyncBtn->setChecked(ctx->lpd8.isPadSyncMode());
+
+    int morphIdx = m_morphCombo->findData(ctx->lpd8.getTransitionLoops());
+    if (morphIdx >= 0 && m_morphCombo->currentIndex() != morphIdx) {
+        m_morphCombo->setCurrentIndex(morphIdx);
+    }
+
+    const int gBeat = qRound(ctx->lpd8.getGlobalAudioBeat() * 100.0f);
+    const int gBass = qRound(ctx->lpd8.getGlobalAudioBass() * 100.0f);
+    const int gHigh = qRound(ctx->lpd8.getGlobalAudioHigh() * 100.0f);
+    const int gVals[3] = {gBeat, gBass, gHigh};
+    static const char *gNames[3] = {"BEAT", "BASS", "HIGH"};
+    for (int i = 0; i < 3; ++i) {
+        if (m_audioSliders[i]->value() != gVals[i]) {
+            m_audioSliders[i]->setValue(gVals[i]);
+        }
+        m_audioSliderLabels[i]->setText(QString("%1 %2%3%").arg(gNames[i]).arg(gVals[i] > 0 ? "+" : "").arg(gVals[i]));
+    }
 
     QString bannerText;
     QString bannerStyle;
@@ -1161,9 +1250,9 @@ void Lpd8Dock::updatePadAndKnobVisuals()
             const auto &desc = filter::EffectRegistry::getEffect(prog.slotEffectId[s].load(std::memory_order_acquire));
             if (k < 4) lbl = QString("K%1 %2").arg(k + 1).arg(QString::fromUtf8(desc.paramNames[k]));
             else if (k == 4) lbl = "K5 Wet/Dry";
-            else if (k == 5) lbl = "K6 Beat->P1";
-            else if (k == 6) lbl = "K7 Bass->P1";
-            else lbl = "K8 High->P2";
+            else if (k == 5) lbl = "K6 Add/Glow";
+            else if (k == 6) lbl = "K7 Boost";
+            else lbl = "K8 Mask";
         } else {
             static const char *lfoParamNames[8] = {
                 "K1 Depth", "K2 Wave", "K3 Div", "K4 Phase",
@@ -1181,6 +1270,169 @@ void registerLpd8Dock()
 {
     auto *dock = new Lpd8Dock();
     obs_frontend_add_dock_by_id(kDockId, "Akai LPD8 mk2 Controller", dock);
+}
+
+void Lpd8Dock::onMorphLengthChanged(int comboIndex)
+{
+    if (m_updatingFromEngine || comboIndex < 0) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        ctx->lpd8.setTransitionLoops(m_morphCombo->itemData(comboIndex).toInt());
+    }
+}
+
+void Lpd8Dock::onGlobalAudioChanged()
+{
+    if (m_updatingFromEngine) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        ctx->lpd8.setGlobalAudioBeat(static_cast<float>(m_audioSliders[0]->value()) / 100.0f);
+        ctx->lpd8.setGlobalAudioBass(static_cast<float>(m_audioSliders[1]->value()) / 100.0f);
+        ctx->lpd8.setGlobalAudioHigh(static_cast<float>(m_audioSliders[2]->value()) / 100.0f);
+    }
+}
+
+void Lpd8Dock::onSavePresetClicked()
+{
+    auto *ctx = filter::getActiveFilterContext();
+    if (!ctx) return;
+
+    QString path = QFileDialog::getSaveFileName(this, "Rhythm FX Preset Mentése", "lpd8_rhythm_fx_preset.json", "JSON Preset (*.json)");
+    if (path.isEmpty()) return;
+
+    QJsonObject root;
+    root["version"] = 1;
+    root["activeProgram"] = ctx->lpd8.getActiveProgram();
+    root["transitionLoops"] = ctx->lpd8.getTransitionLoops();
+    root["globalAudioBeat"] = ctx->lpd8.getGlobalAudioBeat();
+    root["globalAudioBass"] = ctx->lpd8.getGlobalAudioBass();
+    root["globalAudioHigh"] = ctx->lpd8.getGlobalAudioHigh();
+
+    QJsonArray progArr;
+    for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
+        const auto &prog = ctx->lpd8.program(p);
+        QJsonObject po;
+
+        QJsonArray slotsArr;
+        for (int s = 0; s < 4; ++s) {
+            QJsonObject so;
+            so["effect"] = prog.slotEffectId[s].load(std::memory_order_acquire);
+            so["enabled"] = prog.slotEnabled[s].load(std::memory_order_acquire);
+            QJsonArray pArr;
+            for (int k = 0; k < 8; ++k) {
+                pArr.append(prog.slotParams[s][k].load(std::memory_order_acquire));
+            }
+            so["params"] = pArr;
+            slotsArr.append(so);
+        }
+        po["slots"] = slotsArr;
+
+        QJsonArray lfoArr;
+        for (int l = 0; l < 4; ++l) {
+            const auto &lfo = prog.lfos[l];
+            QJsonObject lo;
+            lo["enabled"] = lfo.enabled.load(std::memory_order_acquire);
+            lo["depth"] = lfo.depth.load(std::memory_order_acquire);
+            lo["wave"] = lfo.waveform.load(std::memory_order_acquire);
+            lo["div"] = lfo.division.load(std::memory_order_acquire);
+            lo["phase"] = lfo.phaseOffset.load(std::memory_order_acquire);
+            lo["shape"] = lfo.shape.load(std::memory_order_acquire);
+            lo["smooth"] = lfo.smoothing.load(std::memory_order_acquire);
+            lo["drift"] = lfo.drift.load(std::memory_order_acquire);
+            lo["audioMix"] = lfo.audioSyncMix.load(std::memory_order_acquire);
+            lo["bipolar"] = lfo.bipolar.load(std::memory_order_acquire);
+
+            QJsonArray mArr;
+            for (int s = 0; s < 4; ++s) {
+                for (int k = 0; k < 8; ++k) {
+                    mArr.append(prog.modMatrix[l][s][k].load(std::memory_order_acquire));
+                }
+            }
+            lo["mod"] = mArr;
+            lfoArr.append(lo);
+        }
+        po["lfos"] = lfoArr;
+        progArr.append(po);
+    }
+    root["programs"] = progArr;
+
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        file.close();
+        m_lastMidiLabel->setText("Preset mentve!");
+    }
+}
+
+void Lpd8Dock::onLoadPresetClicked()
+{
+    auto *ctx = filter::getActiveFilterContext();
+    if (!ctx) return;
+
+    QString path = QFileDialog::getOpenFileName(this, "Rhythm FX Preset Betöltése", "", "JSON Preset (*.json)");
+    if (path.isEmpty()) return;
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return;
+    QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!doc.isObject()) return;
+
+    QJsonObject root = doc.object();
+    if (root.contains("transitionLoops")) ctx->lpd8.setTransitionLoops(root["transitionLoops"].toInt(1));
+    if (root.contains("globalAudioBeat")) ctx->lpd8.setGlobalAudioBeat(static_cast<float>(root["globalAudioBeat"].toDouble(0.0)));
+    if (root.contains("globalAudioBass")) ctx->lpd8.setGlobalAudioBass(static_cast<float>(root["globalAudioBass"].toDouble(0.0)));
+    if (root.contains("globalAudioHigh")) ctx->lpd8.setGlobalAudioHigh(static_cast<float>(root["globalAudioHigh"].toDouble(0.0)));
+
+    QJsonArray progArr = root["programs"].toArray();
+    int numP = std::min<int>(static_cast<int>(progArr.size()), midi::Lpd8Controller::kNumPrograms);
+    for (int p = 0; p < numP; ++p) {
+        QJsonObject po = progArr[p].toObject();
+        auto &prog = ctx->lpd8.program(p);
+
+        QJsonArray slotsArr = po["slots"].toArray();
+        for (int s = 0; s < std::min<int>(static_cast<int>(slotsArr.size()), 4); ++s) {
+            QJsonObject so = slotsArr[s].toObject();
+            prog.slotEffectId[s].store(so["effect"].toInt(0), std::memory_order_release);
+            prog.slotEnabled[s].store(so["enabled"].toBool(false), std::memory_order_release);
+            QJsonArray pArr = so["params"].toArray();
+            for (int k = 0; k < std::min<int>(static_cast<int>(pArr.size()), 8); ++k) {
+                prog.slotParams[s][k].store(static_cast<float>(pArr[k].toDouble(0.5)), std::memory_order_release);
+            }
+        }
+
+        QJsonArray lfoArr = po["lfos"].toArray();
+        for (int l = 0; l < std::min<int>(static_cast<int>(lfoArr.size()), 4); ++l) {
+            QJsonObject lo = lfoArr[l].toObject();
+            auto &lfo = prog.lfos[l];
+            lfo.enabled.store(lo["enabled"].toBool(false), std::memory_order_release);
+            lfo.depth.store(static_cast<float>(lo["depth"].toDouble(0.5)), std::memory_order_release);
+            lfo.waveform.store(lo["wave"].toInt(0), std::memory_order_release);
+            lfo.division.store(lo["div"].toInt(2), std::memory_order_release);
+            lfo.phaseOffset.store(static_cast<float>(lo["phase"].toDouble(0.0)), std::memory_order_release);
+            lfo.shape.store(static_cast<float>(lo["shape"].toDouble(0.5)), std::memory_order_release);
+            lfo.smoothing.store(static_cast<float>(lo["smooth"].toDouble(0.05)), std::memory_order_release);
+            lfo.drift.store(static_cast<float>(lo["drift"].toDouble(0.0)), std::memory_order_release);
+            lfo.audioSyncMix.store(static_cast<float>(lo["audioMix"].toDouble(0.0)), std::memory_order_release);
+            lfo.bipolar.store(lo["bipolar"].toBool(true), std::memory_order_release);
+
+            QJsonArray mArr = lo["mod"].toArray();
+            for (int s = 0; s < 4; ++s) {
+                for (int k = 0; k < 8; ++k) {
+                    int idx = s * 8 + k;
+                    if (idx < mArr.size()) {
+                        prog.modMatrix[l][s][k].store(static_cast<float>(mArr[idx].toDouble(0.0)), std::memory_order_release);
+                    }
+                }
+            }
+        }
+    }
+
+    if (root.contains("activeProgram")) {
+        ctx->lpd8.setActiveProgram(root["activeProgram"].toInt(0));
+    } else {
+        ctx->lpd8.markLedsDirty();
+    }
+    updatePadAndKnobVisuals();
+    m_lastMidiLabel->setText("Preset betöltve!");
 }
 
 void unregisterLpd8Dock()
