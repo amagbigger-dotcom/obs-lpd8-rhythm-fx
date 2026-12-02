@@ -207,7 +207,7 @@ void Lpd8Dock::onSyncTimer()
 
     int progIdx = ctx->lpd8.getActiveProgram();
     auto &prog = ctx->lpd8.program(progIdx);
-    double bpm = ctx->midiEngine.getBpm();
+    double bpm = ctx->midiEngine.getDetectedBpm();
     bool isFocus = (ctx->lpd8.getKnobMode() == midi::KnobMode::SlotFocus);
     int focusSlot = ctx->lpd8.getFocusedSlot();
 
