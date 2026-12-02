@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.1-alpha` (Auto LPD8 csatlakozás, kikapcsolt LFO vizuális gyűrű elrejtés, rugalmas `PROG 1..4` MIDI Learn & gyári `CC 70–77` támogatás)
+- **Verzió:** `v0.3.2-alpha` (`CH 1–4 AUTO` csatorna-alapú automatikus programváltás alapértelmezettként engedélyezve)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

@@ -21,3 +21,6 @@
 - `MidiEngine::findLpd8DeviceIndex()` + automatikus LPD8 mk2 kontroller csatlakozás induláskor (`filterUpdate` és `Lpd8Dock::onSyncTimer`).
 - `ModDial`: kikapcsolt LFO színes külső gyűrűjének elrejtése (csak aktív LFO vagy aktív `⊕ LINK` módban látszik), `PAD` gombok egyértelmű `● BE` / `○ KI` visszajelzéssel és Qt stylesheet cache-eléssel.
 - `Lpd8Controller`: rugalmas `PROG 1..4` MIDI Learn (`ProgChg`, `Note` vagy `CC` tanítás), gyári LPD8 mk2 `CC 70–77` potméter fallback és `0.45 s` hosszú nyomás küszöb.
+
+## [v0.3.2-alpha] — 2026-12-02 — Auto MIDI Channel Program Switching (`CH 1–4 AUTO`)
+- `CH 1-4 AUTO` alapértelmezett bekapcsolása (`m_autoChannelSwitch = true` + `settings_version = 2` migráció): MIDI Channel `1..4`-en érkező Note On / CC üzenetek automatikusan az `OBS PROG 1–4` programra váltanak.

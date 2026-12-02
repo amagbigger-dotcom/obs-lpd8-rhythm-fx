@@ -290,7 +290,8 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
     uint8_t msgType = msg.status & 0xF0;
     uint8_t channel = msg.status & 0x0F;
 
-    if (m_autoChannelSwitch.load(std::memory_order_acquire) && channel < kNumPrograms) {
+    if (m_autoChannelSwitch.load(std::memory_order_acquire) && channel < kNumPrograms &&
+        ((msgType == 0x90 && msg.data2 > 0) || msgType == 0xB0)) {
         m_activeProgram.store(channel, std::memory_order_release);
     }
 

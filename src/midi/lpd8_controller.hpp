@@ -101,7 +101,7 @@ private:
     MidiMapping m_mapping;
     std::atomic<int> m_activeProgram{0};
     std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
-    std::atomic<bool> m_autoChannelSwitch{false};
+    std::atomic<bool> m_autoChannelSwitch{true};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};
     std::array<std::atomic<bool>, 8> m_padLongFired{};

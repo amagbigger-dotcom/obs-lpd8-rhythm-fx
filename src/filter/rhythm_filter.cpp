@@ -44,6 +44,7 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
+    obs_data_set_int(settings, "settings_version", 2);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
@@ -126,7 +127,11 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
     }
 
     ctx->lpd8.setActiveProgram(static_cast<int>(obs_data_get_int(settings, "active_program")));
-    ctx->lpd8.setAutoChannelSwitch(obs_data_get_bool(settings, "auto_ch_switch"));
+    if (obs_data_get_int(settings, "settings_version") < 2) {
+        ctx->lpd8.setAutoChannelSwitch(true);
+    } else {
+        ctx->lpd8.setAutoChannelSwitch(obs_data_get_bool(settings, "auto_ch_switch"));
+    }
 
     for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
         auto &prog = ctx->lpd8.program(p);
@@ -574,7 +579,8 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_bool(settings, "auto_ch_switch", false);
+    obs_data_set_default_int(settings, "settings_version", 2);
+    obs_data_set_default_bool(settings, "auto_ch_switch", true);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
 }
 
