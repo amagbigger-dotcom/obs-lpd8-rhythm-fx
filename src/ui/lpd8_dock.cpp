@@ -29,6 +29,7 @@ constexpr const char *kDockId = "obs_lpd8_rhythm_fx_dock";
 const char *kWaveNames[6] = {"Sine", "Tri", "SawUp", "SawDn", "Square", "S&H"};
 const char *kDivNames[8]  = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8D"};
 const char *kLfoHex[4]    = {"#06b6d4", "#22c55e", "#c084fc", "#facc15"};
+const char *kLfoBgOn[4]   = {"#164e63", "#14532d", "#4c1d95", "#713f12"};
 
 bool enumAudioSourcesCb(void *param, obs_source_t *source)
 {
@@ -68,26 +69,44 @@ ModDial::ModDial(QWidget *parent) : QWidget(parent)
 
 void ModDial::setBaseValue(float v)
 {
-    m_baseValue = std::clamp(v, 0.0f, 1.0f);
-    update();
+    float clamped = std::clamp(v, 0.0f, 1.0f);
+    if (std::abs(m_baseValue - clamped) > 0.0005f) {
+        m_baseValue = clamped;
+        update();
+    }
 }
 
 void ModDial::setLiveValue(float v)
 {
-    m_liveValue = std::clamp(v, 0.0f, 1.0f);
-    update();
+    float clamped = std::clamp(v, 0.0f, 1.0f);
+    if (std::abs(m_liveValue - clamped) > 0.0005f) {
+        m_liveValue = clamped;
+        update();
+    }
 }
 
 void ModDial::setModAmounts(const std::array<float, 4> &mods)
 {
-    m_modAmounts = mods;
-    update();
+    if (m_modAmounts != mods) {
+        m_modAmounts = mods;
+        update();
+    }
+}
+
+void ModDial::setLfoEnabled(const std::array<bool, 4> &enabled)
+{
+    if (m_lfoEnabled != enabled) {
+        m_lfoEnabled = enabled;
+        update();
+    }
 }
 
 void ModDial::setActiveLinkLfo(int lfoIndex)
 {
-    m_activeLinkLfo = lfoIndex;
-    update();
+    if (m_activeLinkLfo != lfoIndex) {
+        m_activeLinkLfo = lfoIndex;
+        update();
+    }
 }
 
 void ModDial::paintEvent(QPaintEvent *)
@@ -134,7 +153,7 @@ void ModDial::paintEvent(QPaintEvent *)
             p.drawArc(modRect, startDeg16, fullSpan16);
         }
 
-        if (std::abs(amt) >= 0.005f) {
+        if (std::abs(amt) >= 0.005f && (m_lfoEnabled[l] || isActiveLink)) {
             // Start from baseValue angle; positive goes CW (negative Qt angle), negative goes CCW (positive Qt angle)
             float baseAngleDeg = 225.0f - m_baseValue * 270.0f;
             float spanDeg = -amt * 270.0f;
@@ -142,7 +161,11 @@ void ModDial::paintEvent(QPaintEvent *)
             float endAngleDeg = std::clamp(baseAngleDeg + spanDeg, -45.0f, 225.0f);
             float clampedSpanDeg = endAngleDeg - baseAngleDeg;
 
-            p.setPen(QPen(col, isActiveLink ? 4.0 : 2.5, Qt::SolidLine, Qt::RoundCap));
+            QColor arcCol = col;
+            if (!m_lfoEnabled[l] && isActiveLink) {
+                arcCol.setAlpha(110);
+            }
+            p.setPen(QPen(arcCol, isActiveLink ? 4.0 : 2.5, Qt::SolidLine, Qt::RoundCap));
             p.drawArc(modRect, static_cast<int>(baseAngleDeg * 16.0f), static_cast<int>(clampedSpanDeg * 16.0f));
         }
     }
@@ -403,6 +426,14 @@ void Lpd8Dock::setupUi()
     );
     connect(m_autoChBtn, &QPushButton::toggled, this, &Lpd8Dock::onAutoChannelToggled);
     leftCol->addWidget(m_autoChBtn);
+
+    auto *progHint = new QLabel("HW: PROG CHNG\n+ PAD 1–4", this);
+    progHint->setAlignment(Qt::AlignCenter);
+    progHint->setStyleSheet("border: none; color: #71717a; font-size: 9px;");
+    progHint->setToolTip("Az Akai LPD8 mk2 piros PROGRAM gombja csak belső hardver-bankot vált és nem küld MIDI-t.\n"
+                         "A plugin programváltásához használd a PROG CHNG + PAD 1–4 gombot, a MIDI LEARN-t,\n"
+                         "vagy állíts külön MIDI csatornát (Ch 1–4) az Akai Editorban a CH 1-4 AUTO móddal!");
+    leftCol->addWidget(progHint);
     leftCol->addStretch();
     hwLayout->addLayout(leftCol);
 
@@ -614,12 +645,14 @@ void Lpd8Dock::onProgramClicked(int progIndex)
     if (m_learnMode) {
         m_learnTargetType = 3;
         m_learnTargetIndex = progIndex;
-        m_lastMidiLabel->setText(QString("LEARN: PROG CHNG+PAD %1!").arg(progIndex + 1));
+        m_lastMidiLabel->setText(QString("LEARN: PROG CHNG / PAD -> PROG %1").arg(progIndex + 1));
         updatePadAndKnobVisuals();
         return;
     }
     if (auto *ctx = filter::getActiveFilterContext()) {
         ctx->lpd8.setActiveProgram(progIndex);
+        updatePadAndKnobVisuals();
+    } else {
         updatePadAndKnobVisuals();
     }
 }
@@ -688,7 +721,7 @@ void Lpd8Dock::onPadPressed(int padIndex)
     }
     m_heldUiPad = padIndex;
     m_uiLongFired = false;
-    m_holdTimer->start(350);
+    m_holdTimer->start(550);
 }
 
 void Lpd8Dock::onPadHoldTimeout()
@@ -839,8 +872,24 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
 void Lpd8Dock::onSyncTimer()
 {
     auto *ctx = filter::getActiveFilterContext();
+    if (ctx != m_lastFilterCtx) {
+        m_lastFilterCtx = ctx;
+        if (ctx && ctx->midiEngine.currentDeviceIndex() < 0 && !m_autoConnectTried) {
+            m_autoConnectTried = true;
+            int autoDev = midi::MidiEngine::findLpd8DeviceIndex();
+            if (autoDev >= 0) {
+                filter::setFilterMidiDevice(ctx, autoDev);
+            }
+        }
+        populateDeviceCombos();
+    }
+
     if (!ctx) {
-        m_focusBanner->setText("Adj hozzá egy 'OBS LPD8 Rhythm FX' szűrőt valamelyik forráshoz!");
+        QString noCtxMsg = "Adj hozzá egy 'OBS LPD8 Rhythm FX' szűrőt valamelyik forráshoz!";
+        if (m_prevBannerText != noCtxMsg) {
+            m_prevBannerText = noCtxMsg;
+            m_focusBanner->setText(noCtxMsg);
+        }
         return;
     }
 
@@ -860,9 +909,10 @@ void Lpd8Dock::onSyncTimer()
                 ctx->lpd8.learnKnob(m_learnTargetIndex, lastMsg);
                 m_lastMidiLabel->setText(QString("OK! K%1 (CC %2)").arg(m_learnTargetIndex + 1).arg(lastMsg.data1));
                 m_learnTargetType = 0;
-            } else if (m_learnTargetType == 3 && type == 0xC0) {
+            } else if (m_learnTargetType == 3 && (type == 0xC0 || (type == 0x90 && lastMsg.data2 > 0) || (type == 0xB0 && lastMsg.data2 > 0))) {
                 ctx->lpd8.learnProgram(m_learnTargetIndex, lastMsg);
-                m_lastMidiLabel->setText(QString("OK! PROG %1 (PC %2)").arg(m_learnTargetIndex + 1).arg(lastMsg.data1));
+                QString kind = (type == 0xC0) ? "PC" : (type == 0x90 ? "Note" : "CC");
+                m_lastMidiLabel->setText(QString("OK! PROG %1 (%2 %3)").arg(m_learnTargetIndex + 1).arg(kind).arg(lastMsg.data1));
                 m_learnTargetType = 0;
             }
         } else if (!m_learnMode) {
@@ -877,9 +927,13 @@ void Lpd8Dock::onSyncTimer()
     bool extClk = ctx->midiEngine.hasExternalClock();
     double bpm = extClk ? ctx->midiEngine.getDetectedBpm() : ctx->midiEngine.getInternalBpm();
     m_bpmLabel->setText(QString("%1 BPM (%2)").arg(bpm, 0, 'f', 1).arg(extClk ? "MIDI CLK" : "INT"));
-    m_bpmLabel->setStyleSheet(extClk
+    QString bpmStyle = extClk
         ? "font-weight: bold; color: #4ade80; padding: 0 4px;"
-        : "font-weight: bold; color: #facc15; padding: 0 4px;");
+        : "font-weight: bold; color: #facc15; padding: 0 4px;";
+    if (m_prevBpmStyle != bpmStyle) {
+        m_prevBpmStyle = bpmStyle;
+        m_bpmLabel->setStyleSheet(bpmStyle);
+    }
 
     m_audioMeter->setValue(std::clamp(qRound((ctx->audioEngine.getBeatPulse() + ctx->audioEngine.getBass()) * 55.0f), 0, 100));
     for (int l = 0; l < 4; ++l) {
@@ -907,27 +961,39 @@ void Lpd8Dock::updatePadAndKnobVisuals()
     }
     m_autoChBtn->setChecked(ctx->lpd8.isAutoChannelSwitch());
 
+    QString bannerText;
+    QString bannerStyle;
     if (m_activeLinkLfo >= 0) {
-        m_focusBanner->setText(QString("LFO %1 LINK MÓD — Húzd fel/le a potmétereket a -100%..+100% arányhoz! (Jobb klikk = 0%)").arg(m_activeLinkLfo + 1));
-        m_focusBanner->setStyleSheet(QString("font-size: 11px; font-weight: bold; color: %1;").arg(kLfoHex[m_activeLinkLfo]));
+        bannerText = QString("LFO %1 LINK MÓD — Húzd fel/le a potmétereket a -100%..+100% arányhoz! (Jobb klikk = 0%)").arg(m_activeLinkLfo + 1);
+        bannerStyle = QString("font-size: 11px; font-weight: bold; color: %1;").arg(kLfoHex[m_activeLinkLfo]);
         m_bipolarBtn->setVisible(false);
     } else {
-        m_focusBanner->setStyleSheet("font-size: 11px; font-weight: bold; color: #fbbf24;");
+        bannerStyle = "font-size: 11px; font-weight: bold; color: #fbbf24;";
         if (focusTarget == midi::FocusTarget::Overview) {
-            m_focusBanner->setText(QString("PROG %1  |  OVERVIEW (K1–K4: LFO Depth | K5–K8: FX P1)").arg(progIdx + 1));
+            bannerText = QString("PROG %1  |  OVERVIEW (K1–K4: LFO Depth | K5–K8: FX P1)").arg(progIdx + 1);
             m_bipolarBtn->setVisible(false);
         } else if (t >= 1 && t <= 4) {
             int s = t - 1;
             const auto &desc = filter::EffectRegistry::getEffect(prog.slotEffectId[s].load(std::memory_order_acquire));
-            m_focusBanner->setText(QString("PROG %1  |  K1–K8 FÓKUSZ: FX %2 — %3").arg(progIdx + 1).arg(s + 1).arg(QString::fromUtf8(desc.displayName)));
+            bannerText = QString("PROG %1  |  K1–K8 FÓKUSZ: FX %2 — %3").arg(progIdx + 1).arg(s + 1).arg(QString::fromUtf8(desc.displayName));
             m_bipolarBtn->setVisible(false);
         } else {
             int l = t - 5;
-            m_focusBanner->setText(QString("PROG %1  |  K1–K8 FÓKUSZ: LFO %2 (8 paraméter)").arg(progIdx + 1).arg(l + 1));
+            bannerText = QString("PROG %1  |  K1–K8 FÓKUSZ: LFO %2 (8 paraméter)").arg(progIdx + 1).arg(l + 1);
             m_bipolarBtn->setVisible(true);
             m_bipolarBtn->setChecked(prog.lfos[l].bipolar.load(std::memory_order_acquire));
         }
     }
+    if (m_prevBannerText != bannerText) {
+        m_prevBannerText = bannerText;
+        m_focusBanner->setText(bannerText);
+    }
+    if (m_prevBannerStyle != bannerStyle) {
+        m_prevBannerStyle = bannerStyle;
+        m_focusBanner->setStyleSheet(bannerStyle);
+    }
+
+    std::array<bool, 4> lfoEnabledArr{false, false, false, false};
 
     for (int col = 0; col < 4; ++col) {
         int effId = prog.slotEffectId[col].load(std::memory_order_acquire);
@@ -941,31 +1007,44 @@ void Lpd8Dock::updatePadAndKnobVisuals()
             m_effectCombos[col]->setCurrentIndex(cIdx);
         }
 
-        m_pads[col]->setText(QString("PAD %1 (FX%2)\n%3").arg(col + 1).arg(col + 1).arg(QString::fromUtf8(desc.displayName)));
+        QString fxText = QString("PAD %1 (FX%2) %3\n%4")
+                             .arg(col + 1).arg(col + 1).arg(fxOn ? "● BE" : "○ KI")
+                             .arg(QString::fromUtf8(desc.displayName));
         QString fxBorder = fxFocused ? "#facc15" : (fxHeld ? "#ffffff" : (fxOn ? "#f97316" : "#3f3f46"));
         QString fxBg = fxOn ? "#7c2d12" : "#27272a";
-        m_pads[col]->setStyleSheet(QString("QPushButton { background-color: %1; border: %2px solid %3; border-radius: 6px; color: %4; font-size: 10px; }")
-                                       .arg(fxBg).arg(fxFocused ? 3 : 2).arg(fxBorder, fxOn ? "#ffffff" : "#a1a1aa"));
-        m_editBtns[col]->setStyleSheet(fxFocused
+        QString fxStyle = QString("QPushButton { background-color: %1; border: %2px solid %3; border-radius: 6px; color: %4; font-size: 10px; }")
+                              .arg(fxBg).arg(fxFocused ? 3 : 2).arg(fxBorder, fxOn ? "#ffffff" : "#a1a1aa");
+        QString fxEditStyle = fxFocused
             ? "font-size: 9px; padding: 1px; background-color: #ca8a04; color: #000000; border-color: #fde047;"
-            : "font-size: 9px; padding: 1px;");
+            : "font-size: 9px; padding: 1px;";
+
+        if (m_prevPadText[col] != fxText) { m_prevPadText[col] = fxText; m_pads[col]->setText(fxText); }
+        if (m_prevPadStyle[col] != fxStyle) { m_prevPadStyle[col] = fxStyle; m_pads[col]->setStyleSheet(fxStyle); }
+        if (m_prevEditStyle[col] != fxEditStyle) { m_prevEditStyle[col] = fxEditStyle; m_editBtns[col]->setStyleSheet(fxEditStyle); }
 
         int topIdx = 4 + col;
         const auto &lfo = prog.lfos[col];
         bool lfoOn = lfo.enabled.load(std::memory_order_acquire);
+        lfoEnabledArr[col] = lfoOn;
         bool lfoFocused = (t == 5 + col);
         bool lfoHeld = ctx->lpd8.isPadHeld(topIdx);
         int w = std::clamp(lfo.waveform.load(std::memory_order_acquire), 0, 5);
         int d = std::clamp(lfo.division.load(std::memory_order_acquire), 0, 7);
 
-        m_pads[topIdx]->setText(QString("PAD %1 (LFO%2)\n%3 %4").arg(topIdx + 1).arg(col + 1).arg(kWaveNames[w], kDivNames[d]));
+        QString lfoText = QString("PAD %1 (LFO%2) %3\n%4 %5")
+                              .arg(topIdx + 1).arg(col + 1).arg(lfoOn ? "● BE" : "○ KI")
+                              .arg(kWaveNames[w], kDivNames[d]);
         QString lfoBorder = lfoFocused ? "#facc15" : (lfoHeld ? "#ffffff" : (lfoOn ? kLfoHex[col] : "#3f3f46"));
-        QString lfoBg = lfoOn ? "#1f2937" : "#27272a";
-        m_pads[topIdx]->setStyleSheet(QString("QPushButton { background-color: %1; border: %2px solid %3; border-radius: 6px; color: %4; font-size: 10px; }")
-                                          .arg(lfoBg).arg(lfoFocused ? 3 : 2).arg(lfoBorder, lfoOn ? "#ffffff" : "#a1a1aa"));
-        m_editBtns[topIdx]->setStyleSheet(lfoFocused
+        QString lfoBg = lfoOn ? kLfoBgOn[col] : "#27272a";
+        QString lfoStyle = QString("QPushButton { background-color: %1; border: %2px solid %3; border-radius: 6px; color: %4; font-size: 10px; }")
+                               .arg(lfoBg).arg(lfoFocused ? 3 : 2).arg(lfoBorder, lfoOn ? "#ffffff" : "#a1a1aa");
+        QString lfoEditStyle = lfoFocused
             ? "font-size: 9px; padding: 1px; background-color: #ca8a04; color: #000000; border-color: #fde047;"
-            : "font-size: 9px; padding: 1px;");
+            : "font-size: 9px; padding: 1px;";
+
+        if (m_prevPadText[topIdx] != lfoText) { m_prevPadText[topIdx] = lfoText; m_pads[topIdx]->setText(lfoText); }
+        if (m_prevPadStyle[topIdx] != lfoStyle) { m_prevPadStyle[topIdx] = lfoStyle; m_pads[topIdx]->setStyleSheet(lfoStyle); }
+        if (m_prevEditStyle[topIdx] != lfoEditStyle) { m_prevEditStyle[topIdx] = lfoEditStyle; m_editBtns[topIdx]->setStyleSheet(lfoEditStyle); }
     }
 
     for (int k = 0; k < 8; ++k) {
@@ -995,6 +1074,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
         }
 
         m_knobs[k]->setModAmounts(mods);
+        m_knobs[k]->setLfoEnabled(lfoEnabledArr);
         m_knobs[k]->setLiveValue(liveVal);
         m_knobs[k]->setActiveLinkLfo(showLinkOnKnob ? m_activeLinkLfo : -1);
         m_knobValues[k]->setText(formatKnobDisplay(k, val));

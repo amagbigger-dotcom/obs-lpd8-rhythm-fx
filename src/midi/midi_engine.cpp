@@ -32,6 +32,30 @@ std::vector<std::string> MidiEngine::enumerateInputDevices()
     return devices;
 }
 
+int MidiEngine::findLpd8DeviceIndex()
+{
+    auto devices = enumerateInputDevices();
+    auto toLower = [](std::string s) {
+        for (char &c : s) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+        return s;
+    };
+
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLower(devices[i]).find("lpd8") != std::string::npos) {
+            return static_cast<int>(i);
+        }
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLower(devices[i]).find("akai") != std::string::npos) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 bool MidiEngine::openDevice(int deviceIndex)
 {
     int savedClock = m_clockDeviceIndex;

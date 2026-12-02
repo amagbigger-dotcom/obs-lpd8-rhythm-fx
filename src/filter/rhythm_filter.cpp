@@ -48,8 +48,12 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
     const auto &map = ctx->lpd8.mapping();
+    obs_data_set_bool(settings, "custom_knob_map", map.customKnobMap.load(std::memory_order_acquire));
     for (int i = 0; i < 4; ++i) {
-        obs_data_set_int(settings, ("map_prog_" + std::to_string(i)).c_str(), map.progChangeVal[i].load(std::memory_order_acquire));
+        std::string idx = std::to_string(i);
+        obs_data_set_int(settings, ("map_prog_" + idx).c_str(), map.progChangeVal[i].load(std::memory_order_acquire));
+        obs_data_set_int(settings, ("map_prog_type_" + idx).c_str(), map.progTriggerType[i].load(std::memory_order_acquire));
+        obs_data_set_bool(settings, ("map_prog_learned_" + idx).c_str(), map.progLearned[i].load(std::memory_order_acquire));
     }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
@@ -100,10 +104,16 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
 void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
 {
     auto &map = ctx->lpd8.mapping();
+    if (obs_data_has_user_value(settings, "custom_knob_map"))
+        map.customKnobMap.store(obs_data_get_bool(settings, "custom_knob_map"), std::memory_order_release);
     for (int i = 0; i < 4; ++i) {
-        std::string key = "map_prog_" + std::to_string(i);
-        if (obs_data_has_user_value(settings, key.c_str()))
-            map.progChangeVal[i].store(static_cast<int>(obs_data_get_int(settings, key.c_str())), std::memory_order_release);
+        std::string idx = std::to_string(i);
+        if (obs_data_has_user_value(settings, ("map_prog_" + idx).c_str()))
+            map.progChangeVal[i].store(static_cast<int>(obs_data_get_int(settings, ("map_prog_" + idx).c_str())), std::memory_order_release);
+        if (obs_data_has_user_value(settings, ("map_prog_type_" + idx).c_str()))
+            map.progTriggerType[i].store(static_cast<int>(obs_data_get_int(settings, ("map_prog_type_" + idx).c_str())), std::memory_order_release);
+        if (obs_data_has_user_value(settings, ("map_prog_learned_" + idx).c_str()))
+            map.progLearned[i].store(obs_data_get_bool(settings, ("map_prog_learned_" + idx).c_str()), std::memory_order_release);
     }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
@@ -184,6 +194,13 @@ void filterUpdate(void *data, obs_data_t *settings)
         return;
 
     int midiDev = static_cast<int>(obs_data_get_int(settings, "midi_device"));
+    if (!ctx->initializedFromSettings && midiDev < 0) {
+        int autoDev = midi::MidiEngine::findLpd8DeviceIndex();
+        if (autoDev >= 0) {
+            midiDev = autoDev;
+            obs_data_set_int(settings, "midi_device", autoDev);
+        }
+    }
     if (midiDev != ctx->midiEngine.currentDeviceIndex()) {
         if (midiDev >= 0)
             ctx->midiEngine.openDevice(midiDev);

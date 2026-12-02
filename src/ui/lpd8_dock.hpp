@@ -24,6 +24,7 @@ public:
 
     void setLiveValue(float v); // 0.0 .. 1.0 (base + mod)
     void setModAmounts(const std::array<float, 4> &mods); // -1.0 .. +1.0 per LFO
+    void setLfoEnabled(const std::array<bool, 4> &enabled);
     void setActiveLinkLfo(int lfoIndex); // -1 = normal knob mode, 0..3 = LFO link amount mode
     void setIsDraggingOut(bool *outDragging) { m_externalDragFlag = outDragging; }
 
@@ -48,6 +49,7 @@ private:
     float m_baseValue = 0.5f;
     float m_liveValue = 0.5f;
     std::array<float, 4> m_modAmounts{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<bool, 4> m_lfoEnabled{true, false, false, false};
     int m_activeLinkLfo = -1;
 
     bool m_dragging = false;
@@ -133,6 +135,16 @@ private:
     int m_learnTargetType = 0; // 0=none, 1=pad, 2=knob, 3=program
     int m_learnTargetIndex = -1;
     uint64_t m_lastSeenMidiSeq = 0;
+
+    void *m_lastFilterCtx = nullptr;
+    bool m_autoConnectTried = false;
+
+    std::array<QString, 8> m_prevPadText{};
+    std::array<QString, 8> m_prevPadStyle{};
+    std::array<QString, 8> m_prevEditStyle{};
+    QString m_prevBannerText{};
+    QString m_prevBannerStyle{};
+    QString m_prevBpmStyle{};
 };
 
 void registerLpd8Dock();

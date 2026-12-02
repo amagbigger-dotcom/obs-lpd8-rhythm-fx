@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.0-alpha` (4-színű LFO Modulációs Mátrix, egyedi `ModDial` bipoláris színes ívekkel, LFO `⊕ LINK` mód, Shape/PWM + Drift)
+- **Verzió:** `v0.3.1-alpha` (Auto LPD8 csatlakozás, kikapcsolt LFO vizuális gyűrű elrejtés, rugalmas `PROG 1..4` MIDI Learn & gyári `CC 70–77` támogatás)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

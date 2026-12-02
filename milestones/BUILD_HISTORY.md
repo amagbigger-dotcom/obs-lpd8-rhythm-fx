@@ -16,3 +16,8 @@
 ## [v0.3.0-alpha] — 2026-12-02 — 4-Color LFO Modulation Matrix & ModDial
 - `LfoEngine` és `ProgramState`: teljes `4 LFO × 4 Effekt × 8 Paraméter` bipoláris modulációs mátrix (`-100%..+100%`), `K1` master LFO Depth skálázással, valamint Shape/PWM és Drift paraméterekkel.
 - Egyedi `ModDial` (`src/ui/lpd8_dock.*`): színes LFO gyűrűk (`Cián`, `Zöld`, `Lila`, `Sárga`) és élő modulált indikátor a potméterek körül, plusz dedikált `⊕ LINK` gombok az LFO-k közvetlen ráhelyezéséhez.
+
+## [v0.3.1-alpha] — 2026-12-02 — Auto-Connect LPD8, LFO Ring & Program Trigger Fixes
+- `MidiEngine::findLpd8DeviceIndex()` + automatikus LPD8 mk2 kontroller csatlakozás induláskor (`filterUpdate` és `Lpd8Dock::onSyncTimer`).
+- `ModDial`: kikapcsolt LFO színes külső gyűrűjének elrejtése (csak aktív LFO vagy aktív `⊕ LINK` módban látszik), `PAD` gombok egyértelmű `● BE` / `○ KI` visszajelzéssel és Qt stylesheet cache-eléssel.
+- `Lpd8Controller`: rugalmas `PROG 1..4` MIDI Learn (`ProgChg`, `Note` vagy `CC` tanítás), gyári LPD8 mk2 `CC 70–77` potméter fallback és `0.45 s` hosszú nyomás küszöb.

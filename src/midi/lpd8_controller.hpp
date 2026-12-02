@@ -47,6 +47,9 @@ struct MidiMapping {
     std::array<std::atomic<int>, 8> padCc;
     std::array<std::atomic<int>, 8> knobCc;
     std::array<std::atomic<int>, 4> progChangeVal;
+    std::array<std::atomic<int>, 4> progTriggerType; // 0xC0 = ProgChg, 0x90 = Note, 0xB0 = CC
+    std::array<std::atomic<bool>, 4> progLearned;
+    std::atomic<bool> customKnobMap{false};
 };
 
 class Lpd8Controller {
@@ -54,7 +57,7 @@ public:
     static constexpr int kNumPrograms = 4;
     static constexpr int kNumSlots = 4;
     static constexpr int kNumLfos = 4;
-    static constexpr double kLongPressSec = 0.35;
+    static constexpr double kLongPressSec = 0.45;
 
     Lpd8Controller();
 

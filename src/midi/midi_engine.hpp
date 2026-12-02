@@ -32,6 +32,7 @@ public:
     ~MidiEngine();
 
     static std::vector<std::string> enumerateInputDevices();
+    static int findLpd8DeviceIndex();
 
     bool openDevice(int deviceIndex);
     void closeDevice();

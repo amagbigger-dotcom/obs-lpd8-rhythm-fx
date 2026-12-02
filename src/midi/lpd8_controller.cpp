@@ -13,6 +13,8 @@ Lpd8Controller::Lpd8Controller()
 
     for (int i = 0; i < 4; ++i) {
         m_mapping.progChangeVal[i].store(i, std::memory_order_relaxed);
+        m_mapping.progTriggerType[i].store(0xC0, std::memory_order_relaxed);
+        m_mapping.progLearned[i].store(false, std::memory_order_relaxed);
     }
     for (int i = 0; i < 8; ++i) {
         m_mapping.padNote[i].store(36 + i, std::memory_order_relaxed);
@@ -106,6 +108,10 @@ int Lpd8Controller::findKnobByCc(int cc) const
         if (m_mapping.knobCc[i].load(std::memory_order_acquire) == cc)
             return i;
     }
+    // Akai LPD8 mk2 factory Program 1 uses CC 70..77 for K1..K8
+    if (!m_mapping.customKnobMap.load(std::memory_order_acquire) && cc >= 70 && cc <= 77) {
+        return cc - 70;
+    }
     return -1;
 }
 
@@ -127,6 +133,7 @@ void Lpd8Controller::learnKnob(int knobIdx, const MidiMessage &msg)
         return;
     if ((msg.status & 0xF0) == 0xB0) {
         m_mapping.knobCc[knobIdx].store(msg.data1, std::memory_order_release);
+        m_mapping.customKnobMap.store(true, std::memory_order_release);
     }
 }
 
@@ -134,8 +141,11 @@ void Lpd8Controller::learnProgram(int progIdx, const MidiMessage &msg)
 {
     if (progIdx < 0 || progIdx >= kNumPrograms)
         return;
-    if ((msg.status & 0xF0) == 0xC0) {
+    uint8_t type = msg.status & 0xF0;
+    if (type == 0xC0 || type == 0x90 || type == 0xB0) {
+        m_mapping.progTriggerType[progIdx].store(type, std::memory_order_release);
         m_mapping.progChangeVal[progIdx].store(msg.data1, std::memory_order_release);
+        m_mapping.progLearned[progIdx].store(true, std::memory_order_release);
     }
 }
 
@@ -286,13 +296,36 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 
     if (msgType == 0xC0) {
         for (int i = 0; i < kNumPrograms; ++i) {
-            if (m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+            int t = m_mapping.progTriggerType[i].load(std::memory_order_acquire);
+            if (t == 0xC0 && m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
                 m_activeProgram.store(i, std::memory_order_release);
                 return;
             }
         }
         m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
         return;
+    }
+
+    if (msgType == 0x90 && msg.data2 > 0) {
+        for (int i = 0; i < kNumPrograms; ++i) {
+            if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
+                m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0x90 &&
+                m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+                m_activeProgram.store(i, std::memory_order_release);
+                return;
+            }
+        }
+    }
+
+    if (msgType == 0xB0 && msg.data2 > 0) {
+        for (int i = 0; i < kNumPrograms; ++i) {
+            if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
+                m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0xB0 &&
+                m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+                m_activeProgram.store(i, std::memory_order_release);
+                return;
+            }
+        }
     }
 
     if (msgType == 0x90 || msgType == 0x80) {
