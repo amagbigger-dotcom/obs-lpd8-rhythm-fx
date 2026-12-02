@@ -11,7 +11,6 @@ Lpd8Controller::Lpd8Controller()
     QueryPerformanceFrequency(&m_qpcFreq);
 #endif
 
-    // Default LPD8 mk2 mapping
     for (int i = 0; i < 4; ++i) {
         m_mapping.progChangeVal[i].store(i, std::memory_order_relaxed);
     }
@@ -24,7 +23,6 @@ Lpd8Controller::Lpd8Controller()
         m_padPressQpc[i].store(0, std::memory_order_relaxed);
     }
 
-    // 4 distinct effect chains for PROG 1..4
     const int defaultEffects[4][4] = {
         {0, 1, 2, 9},   // PROG 1: Kaleidoscope, Fisheye, RGB Grid, Beat Zoom
         {6, 5, 3, 4},   // PROG 2: Slice Glitch, RGB Split, Wave Warp, Pixelate
@@ -53,15 +51,23 @@ Lpd8Controller::Lpd8Controller()
         for (int l = 0; l < kNumLfos; ++l) {
             auto &lfo = m_programs[p].lfos[l];
             lfo.enabled.store(l == 0, std::memory_order_relaxed);
-            lfo.depth.store(0.40f, std::memory_order_relaxed);
+            lfo.depth.store(0.50f, std::memory_order_relaxed);
             lfo.waveform.store(defaultWaves[l], std::memory_order_relaxed);
             lfo.division.store(defaultDivs[l], std::memory_order_relaxed);
-            lfo.targetSlot.store(l, std::memory_order_relaxed);
-            lfo.targetParam.store(0, std::memory_order_relaxed);
-            lfo.smoothing.store(0.05f, std::memory_order_relaxed);
             lfo.phaseOffset.store(0.0f, std::memory_order_relaxed);
+            lfo.shape.store(0.50f, std::memory_order_relaxed);
+            lfo.smoothing.store(0.05f, std::memory_order_relaxed);
+            lfo.drift.store(0.0f, std::memory_order_relaxed);
             lfo.audioSyncMix.store(0.0f, std::memory_order_relaxed);
             lfo.bipolar.store(true, std::memory_order_relaxed);
+
+            for (int s = 0; s < kNumSlots; ++s) {
+                for (int k = 0; k < 8; ++k) {
+                    // Default route: LFO 1 modulates FX 1 P1 at +0.40
+                    float initMod = (l == 0 && s == 0 && k == 0) ? 0.40f : 0.0f;
+                    m_programs[p].modMatrix[l][s][k].store(initMod, std::memory_order_relaxed);
+                }
+            }
         }
     }
 }
@@ -155,7 +161,6 @@ void Lpd8Controller::handlePadRelease(int padIdx)
     bool longFired = m_padLongFired[padIdx].load(std::memory_order_acquire);
 
     if (wasHeld && !longFired) {
-        // Short press -> Toggle Effect Slot (PAD 1..4) or LFO (PAD 5..8)
         int progIdx = m_activeProgram.load(std::memory_order_acquire);
         ProgramState &prog = m_programs[progIdx];
         if (padIdx < 4) {
@@ -186,7 +191,6 @@ void Lpd8Controller::updateHoldTimers()
                          static_cast<double>(m_qpcFreq.QuadPart);
         if (elapsed >= kLongPressSec) {
             m_padLongFired[i].store(true, std::memory_order_release);
-            // Switch all 8 knobs (K1..K8) to this Effect Slot or LFO
             FocusTarget target = (i < 4)
                 ? static_cast<FocusTarget>(static_cast<int>(FocusTarget::Slot1) + i)
                 : static_cast<FocusTarget>(static_cast<int>(FocusTarget::Lfo1) + (i - 4));
@@ -211,8 +215,7 @@ float Lpd8Controller::getFocusedKnobValue(int knobIdx) const
 
     int t = static_cast<int>(target);
     if (t >= 1 && t <= 4) {
-        int slot = t - 1;
-        return prog.slotParams[slot][k].load(std::memory_order_acquire);
+        return prog.slotParams[t - 1][k].load(std::memory_order_acquire);
     }
 
     int lfoIdx = t - 5;
@@ -221,10 +224,10 @@ float Lpd8Controller::getFocusedKnobValue(int knobIdx) const
     case 0: return lfo.depth.load(std::memory_order_acquire);
     case 1: return static_cast<float>(lfo.waveform.load(std::memory_order_acquire)) / 5.0f;
     case 2: return static_cast<float>(lfo.division.load(std::memory_order_acquire)) / 7.0f;
-    case 3: return static_cast<float>(lfo.targetSlot.load(std::memory_order_acquire)) / 3.0f;
-    case 4: return static_cast<float>(lfo.targetParam.load(std::memory_order_acquire)) / 3.0f;
+    case 3: return lfo.phaseOffset.load(std::memory_order_acquire);
+    case 4: return (lfo.shape.load(std::memory_order_acquire) - 0.05f) / 0.90f;
     case 5: return lfo.smoothing.load(std::memory_order_acquire) / 0.95f;
-    case 6: return lfo.phaseOffset.load(std::memory_order_acquire);
+    case 6: return lfo.drift.load(std::memory_order_acquire);
     case 7: return lfo.audioSyncMix.load(std::memory_order_acquire);
     default: return 0.0f;
     }
@@ -253,8 +256,7 @@ void Lpd8Controller::handleKnobTurn(int knobIdx, float normVal)
 
     int t = static_cast<int>(target);
     if (t >= 1 && t <= 4) {
-        int slot = t - 1;
-        prog.slotParams[slot][k].store(normVal, std::memory_order_release);
+        prog.slotParams[t - 1][k].store(normVal, std::memory_order_release);
         return;
     }
 
@@ -264,10 +266,10 @@ void Lpd8Controller::handleKnobTurn(int knobIdx, float normVal)
     case 0: lfo.depth.store(normVal, std::memory_order_release); break;
     case 1: lfo.waveform.store(std::clamp(static_cast<int>(std::lround(normVal * 5.0f)), 0, 5), std::memory_order_release); break;
     case 2: lfo.division.store(std::clamp(static_cast<int>(std::lround(normVal * 7.0f)), 0, 7), std::memory_order_release); break;
-    case 3: lfo.targetSlot.store(std::clamp(static_cast<int>(std::lround(normVal * 3.0f)), 0, 3), std::memory_order_release); break;
-    case 4: lfo.targetParam.store(std::clamp(static_cast<int>(std::lround(normVal * 3.0f)), 0, 3), std::memory_order_release); break;
+    case 3: lfo.phaseOffset.store(normVal, std::memory_order_release); break;
+    case 4: lfo.shape.store(std::clamp(0.05f + normVal * 0.90f, 0.05f, 0.95f), std::memory_order_release); break;
     case 5: lfo.smoothing.store(std::clamp(normVal * 0.95f, 0.0f, 0.95f), std::memory_order_release); break;
-    case 6: lfo.phaseOffset.store(normVal, std::memory_order_release); break;
+    case 6: lfo.drift.store(normVal, std::memory_order_release); break;
     case 7: lfo.audioSyncMix.store(normVal, std::memory_order_release); break;
     default: break;
     }
@@ -282,7 +284,6 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         m_activeProgram.store(channel, std::memory_order_release);
     }
 
-    // Program Change (PROG CHNG mode on LPD8 mk2)
     if (msgType == 0xC0) {
         for (int i = 0; i < kNumPrograms; ++i) {
             if (m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
@@ -294,7 +295,6 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         return;
     }
 
-    // Note On / Note Off
     if (msgType == 0x90 || msgType == 0x80) {
         int padIdx = findPadByNote(msg.data1);
         if (padIdx >= 0) {
@@ -307,7 +307,6 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         return;
     }
 
-    // Control Change
     if (msgType == 0xB0) {
         int knobIdx = findKnobByCc(msg.data1);
         if (knobIdx >= 0) {

@@ -29,9 +29,9 @@ struct LfoConfig {
     LfoWaveform waveform = LfoWaveform::Sine;
     ClockDivision division = ClockDivision::Div_1_4;
     float phaseOffset = 0.0f; // 0..1
-    float smoothing = 0.1f;   // 0..0.95
-    int targetSlot = 0;       // 0..3
-    int targetParam = 0;      // 0..3 (P1..P4)
+    float shape = 0.5f;       // 0.05..0.95 (PWM / skew / curve)
+    float smoothing = 0.05f;  // 0..0.95
+    float drift = 0.0f;       // 0..1 (organic variation)
     bool bipolar = true;      // true: -1..+1, false: 0..+1
 };
 
@@ -48,7 +48,7 @@ public:
     // Evaluates all 4 LFOs given current musical beatPosition
     void update(double beatPosition, double deltaSeconds);
 
-    // Returns raw value (-1..1 or 0..1) before depth scaling
+    // Returns raw value (-1..1 or 0..1) before depth & matrix scaling
     float getValue(int index) const { return m_values[index & 3]; }
 
     static double divisionToBeats(ClockDivision div);
@@ -58,6 +58,7 @@ private:
     std::array<float, kNumLfos> m_values{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<int64_t, kNumLfos> m_lastCycle{-1, -1, -1, -1};
     std::array<float, kNumLfos> m_heldRandom{0.0f, 0.0f, 0.0f, 0.0f};
+    std::array<float, kNumLfos> m_driftState{0.0f, 0.0f, 0.0f, 0.0f};
     uint32_t m_rngState = 0x12345678u;
 
     float nextRandom();

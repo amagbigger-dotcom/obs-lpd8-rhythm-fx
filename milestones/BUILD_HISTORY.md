@@ -12,3 +12,7 @@
 - `Lpd8Controller`: programonként független 4 effekt slot + 4 LFO, javított programváltás, rövid vs. hosszú Pad-nyomás (`>= 350 ms` hold átváltja mind a 8 potmétert az adott LFO-ra vagy Effektre), MIDI Learn.
 - `RhythmFilter`: `wet_dry` shader keverés, LFO `audioSyncMix` és effekt-szintű audio modulációk, `obs_data_t` állapotmentés (`filterSave`).
 - Teljes Akai LPD8 mk2 Qt Dock (`src/ui/lpd8_dock.*`) élő LFO/Audio szintmérőkkel, effekt-választó legördülőkkel és dinamikus `K1–K8` potméter-feliratokkal.
+
+## [v0.3.0-alpha] — 2026-12-02 — 4-Color LFO Modulation Matrix & ModDial
+- `LfoEngine` és `ProgramState`: teljes `4 LFO × 4 Effekt × 8 Paraméter` bipoláris modulációs mátrix (`-100%..+100%`), `K1` master LFO Depth skálázással, valamint Shape/PWM és Drift paraméterekkel.
+- Egyedi `ModDial` (`src/ui/lpd8_dock.*`): színes LFO gyűrűk (`Cián`, `Zöld`, `Lila`, `Sárga`) és élő modulált indikátor a potméterek körül, plusz dedikált `⊕ LINK` gombok az LFO-k közvetlen ráhelyezéséhez.

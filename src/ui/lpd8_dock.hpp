@@ -1,17 +1,60 @@
 #pragma once
 
+#include <QColor>
 #include <QWidget>
 #include <array>
 #include <cstdint>
 
 class QComboBox;
-class QDial;
 class QLabel;
 class QProgressBar;
 class QPushButton;
 class QTimer;
 
 namespace obs_rhythm_fx::ui {
+
+class ModDial : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit ModDial(QWidget *parent = nullptr);
+
+    void setBaseValue(float v); // 0.0 .. 1.0
+    float baseValue() const { return m_baseValue; }
+
+    void setLiveValue(float v); // 0.0 .. 1.0 (base + mod)
+    void setModAmounts(const std::array<float, 4> &mods); // -1.0 .. +1.0 per LFO
+    void setActiveLinkLfo(int lfoIndex); // -1 = normal knob mode, 0..3 = LFO link amount mode
+    void setIsDraggingOut(bool *outDragging) { m_externalDragFlag = outDragging; }
+
+    bool isDragging() const { return m_dragging; }
+
+    static const std::array<QColor, 4> &lfoColors();
+
+signals:
+    void baseValueChanged(float newVal);
+    void modAmountChanged(int lfoIndex, float newAmount);
+    void knobInteracted();
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    float m_baseValue = 0.5f;
+    float m_liveValue = 0.5f;
+    std::array<float, 4> m_modAmounts{0.0f, 0.0f, 0.0f, 0.0f};
+    int m_activeLinkLfo = -1;
+
+    bool m_dragging = false;
+    bool *m_externalDragFlag = nullptr;
+    int m_dragStartY = 0;
+    float m_dragStartVal = 0.0f;
+};
 
 class Lpd8Dock : public QWidget {
     Q_OBJECT
@@ -26,8 +69,11 @@ private slots:
     void onPadReleased(int padIndex);
     void onPadHoldTimeout();
     void onFocusButtonClicked(int padIndex);
+    void onLfoLinkToggled(int lfoIndex, bool checked);
     void onSlotEffectChanged(int slotIndex, int comboIndex);
-    void onKnobChanged(int knobIndex, int value);
+    void onKnobBaseChanged(int knobIndex, float newVal);
+    void onKnobModChanged(int knobIndex, int lfoIndex, float newAmount);
+    void onKnobInteracted(int knobIndex);
     void onProgramClicked(int progIndex);
     void onOverviewClicked();
     void onBipolarToggled(bool checked);
@@ -66,11 +112,12 @@ private:
     // Center 2x4 Pads: 0..3 = PAD 1..4 (FX), 4..7 = PAD 5..8 (LFO)
     std::array<QPushButton *, 8> m_pads{};
     std::array<QPushButton *, 8> m_editBtns{};
+    std::array<QPushButton *, 4> m_linkBtns{}; // Colored ⊕ LFO Link buttons
     std::array<QComboBox *, 4> m_effectCombos{};
     std::array<QProgressBar *, 4> m_lfoMeters{};
 
-    // Right 2x4 Knobs: 0..3 = K1..K4 (top), 4..7 = K5..K8 (bottom)
-    std::array<QDial *, 8> m_knobs{};
+    // Right 2x4 Custom ModDials: 0..3 = K1..K4 (top), 4..7 = K5..K8 (bottom)
+    std::array<ModDial *, 8> m_knobs{};
     std::array<QLabel *, 8> m_knobLabels{};
     std::array<QLabel *, 8> m_knobValues{};
 
@@ -79,10 +126,11 @@ private:
     int m_heldUiPad = -1;
     bool m_uiLongFired = false;
     bool m_updatingFromEngine = false;
+    int m_activeLinkLfo = -1; // -1 = none, 0..3 = placing/editing LFO 1..4 ratio on FX knobs
 
     // MIDI Learn state
     bool m_learnMode = false;
-    int m_learnTargetType = 0; // 0=none, 1=pad, 2=knob
+    int m_learnTargetType = 0; // 0=none, 1=pad, 2=knob, 3=program
     int m_learnTargetIndex = -1;
     uint64_t m_lastSeenMidiSeq = 0;
 };

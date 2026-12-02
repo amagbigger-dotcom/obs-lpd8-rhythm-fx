@@ -43,8 +43,9 @@ struct RhythmFilterContext {
     bool initializedFromSettings = false;
 
     float totalTimeSec = 0.0f;
-    // Computed final parameters for the 4 active slots [slot][p1..p4]
-    std::array<std::array<float, 4>, 4> evaluatedParams{};
+    // Computed final parameters for the 4 active slots [slot][0..7]
+    std::array<std::array<float, 8>, 4> evaluatedParams{};
+    std::array<std::array<std::atomic<float>, 8>, 4> displayModParams{};
     std::array<std::atomic<float>, 4> evaluatedLfoValues{};
 };
 

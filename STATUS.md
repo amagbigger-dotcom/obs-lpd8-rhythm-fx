@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.2.0-alpha` (Akai LPD8 mk2 Qt Dock, Long-Press 8-potméteres fókusz, többportos MIDI Clock, MIDI Learn, programonkénti 4×4 LFO & Effektlánc)
+- **Verzió:** `v0.3.0-alpha` (4-színű LFO Modulációs Mátrix, egyedi `ModDial` bipoláris színes ívekkel, LFO `⊕ LINK` mód, Shape/PWM + Drift)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

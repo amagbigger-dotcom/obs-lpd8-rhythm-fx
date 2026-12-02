@@ -10,10 +10,10 @@ constexpr double kTwoPi = 6.28318530717958647692;
 
 LfoEngine::LfoEngine()
 {
-    m_configs[0] = {LfoWaveform::Sine, ClockDivision::Div_1_4, 0.0f, 0.05f, 0, 0, true};
-    m_configs[1] = {LfoWaveform::Triangle, ClockDivision::Div_1_2, 0.0f, 0.05f, 1, 0, true};
-    m_configs[2] = {LfoWaveform::SawDown, ClockDivision::Div_1_8, 0.0f, 0.02f, 2, 0, false};
-    m_configs[3] = {LfoWaveform::Square, ClockDivision::Div_1_4, 0.0f, 0.05f, 3, 0, false};
+    m_configs[0] = {LfoWaveform::Sine, ClockDivision::Div_1_4, 0.0f, 0.5f, 0.05f, 0.0f, true};
+    m_configs[1] = {LfoWaveform::Triangle, ClockDivision::Div_1_2, 0.0f, 0.5f, 0.05f, 0.0f, true};
+    m_configs[2] = {LfoWaveform::SawDown, ClockDivision::Div_1_8, 0.0f, 0.5f, 0.02f, 0.0f, false};
+    m_configs[3] = {LfoWaveform::Square, ClockDivision::Div_1_4, 0.0f, 0.5f, 0.05f, 0.0f, false};
 }
 
 void LfoEngine::setConfig(int index, const LfoConfig &cfg)
@@ -38,7 +38,6 @@ double LfoEngine::divisionToBeats(ClockDivision div)
 
 float LfoEngine::nextRandom()
 {
-    // Xorshift32 (real-time safe)
     uint32_t x = m_rngState;
     x ^= x << 13;
     x ^= x >> 17;
@@ -55,24 +54,33 @@ void LfoEngine::update(double beatPosition, double deltaSeconds)
         double totalCycles = (beatPosition / periodBeats) + static_cast<double>(cfg.phaseOffset);
         int64_t cycleIdx = static_cast<int64_t>(std::floor(totalCycles));
         double phase = totalCycles - static_cast<double>(cycleIdx); // 0.0 .. 1.0
+        double shape = std::clamp(static_cast<double>(cfg.shape), 0.05, 0.95);
 
         float unipolar = 0.0f;
         switch (cfg.waveform) {
-        case LfoWaveform::Sine:
-            unipolar = 0.5f + 0.5f * static_cast<float>(std::sin(phase * kTwoPi));
+        case LfoWaveform::Sine: {
+            double curveExp = std::pow(2.0, (0.5 - shape) * 2.5);
+            double warped = std::pow(phase, curveExp);
+            unipolar = 0.5f + 0.5f * static_cast<float>(std::sin(warped * kTwoPi));
             break;
+        }
         case LfoWaveform::Triangle:
-            unipolar = phase < 0.5 ? static_cast<float>(phase * 2.0)
-                                   : static_cast<float>(2.0 - phase * 2.0);
+            unipolar = phase < shape
+                ? static_cast<float>(phase / shape)
+                : static_cast<float>(1.0 - (phase - shape) / (1.0 - shape));
             break;
-        case LfoWaveform::SawUp:
-            unipolar = static_cast<float>(phase);
+        case LfoWaveform::SawUp: {
+            double curveExp = std::pow(2.0, (0.5 - shape) * 3.0);
+            unipolar = static_cast<float>(std::pow(phase, curveExp));
             break;
-        case LfoWaveform::SawDown:
-            unipolar = static_cast<float>(1.0 - phase);
+        }
+        case LfoWaveform::SawDown: {
+            double curveExp = std::pow(2.0, (0.5 - shape) * 3.0);
+            unipolar = static_cast<float>(1.0 - std::pow(phase, curveExp));
             break;
+        }
         case LfoWaveform::Square:
-            unipolar = phase < 0.5 ? 1.0f : 0.0f;
+            unipolar = phase < shape ? 1.0f : 0.0f;
             break;
         case LfoWaveform::RandomSH:
             if (cycleIdx != m_lastCycle[i]) {
@@ -81,6 +89,12 @@ void LfoEngine::update(double beatPosition, double deltaSeconds)
             }
             unipolar = m_heldRandom[i];
             break;
+        }
+
+        if (cfg.drift > 0.001f) {
+            float rnd = (nextRandom() - 0.5f) * 2.0f;
+            m_driftState[i] = m_driftState[i] * 0.95f + rnd * 0.05f;
+            unipolar = std::clamp(unipolar + m_driftState[i] * cfg.drift * 0.5f, 0.0f, 1.0f);
         }
 
         float target = cfg.bipolar ? (unipolar * 2.0f - 1.0f) : unipolar;

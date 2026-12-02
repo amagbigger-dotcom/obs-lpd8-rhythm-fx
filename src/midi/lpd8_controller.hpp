@@ -21,14 +21,14 @@ enum class FocusTarget : int {
 
 struct LfoProgramState {
     std::atomic<bool> enabled{false};
-    std::atomic<float> depth{0.40f};        // K1
-    std::atomic<int> waveform{0};           // K2 (0..5)
-    std::atomic<int> division{2};           // K3 (0..7)
-    std::atomic<int> targetSlot{0};         // K4 (0..3)
-    std::atomic<int> targetParam{0};        // K5 (0..3)
-    std::atomic<float> smoothing{0.05f};    // K6 (0..0.95)
-    std::atomic<float> phaseOffset{0.0f};   // K7 (0..1)
-    std::atomic<float> audioSyncMix{0.0f};  // K8 (0..1: 0=clock only, 1=audio rhythm gated)
+    std::atomic<float> depth{0.50f};        // K1: Master intensity scaling all assigned targets
+    std::atomic<int> waveform{0};           // K2: 0..5
+    std::atomic<int> division{2};           // K3: 0..7
+    std::atomic<float> phaseOffset{0.0f};   // K4: 0..1 (0..360 deg)
+    std::atomic<float> shape{0.50f};        // K5: 0.05..0.95 (PWM / skew / curve)
+    std::atomic<float> smoothing{0.05f};    // K6: 0..0.95
+    std::atomic<float> drift{0.0f};         // K7: 0..1
+    std::atomic<float> audioSyncMix{0.0f};  // K8: 0..1
     std::atomic<bool> bipolar{true};
 };
 
@@ -38,6 +38,8 @@ struct ProgramState {
     // [slot][0..3 = P1..P4, 4 = Wet/Dry Mix, 5 = Audio Beat->P1, 6 = Audio Bass->P1, 7 = Audio High->P2]
     std::array<std::array<std::atomic<float>, 8>, 4> slotParams;
     std::array<LfoProgramState, 4> lfos;
+    // Modulation Matrix: [lfo 0..3][slot 0..3][param 0..7], range -1.0 .. +1.0 (0.0 = off)
+    std::array<std::array<std::array<std::atomic<float>, 8>, 4>, 4> modMatrix;
 };
 
 struct MidiMapping {
@@ -95,7 +97,7 @@ private:
     std::array<ProgramState, kNumPrograms> m_programs;
     MidiMapping m_mapping;
     std::atomic<int> m_activeProgram{0};
-    std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Overview)};
+    std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
     std::atomic<bool> m_autoChannelSwitch{false};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};

@@ -79,12 +79,20 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
             obs_data_set_double(settings, (lPrefix + "depth").c_str(), lfo.depth.load(std::memory_order_acquire));
             obs_data_set_int(settings, (lPrefix + "wave").c_str(), lfo.waveform.load(std::memory_order_acquire));
             obs_data_set_int(settings, (lPrefix + "div").c_str(), lfo.division.load(std::memory_order_acquire));
-            obs_data_set_int(settings, (lPrefix + "slot").c_str(), lfo.targetSlot.load(std::memory_order_acquire));
-            obs_data_set_int(settings, (lPrefix + "param").c_str(), lfo.targetParam.load(std::memory_order_acquire));
-            obs_data_set_double(settings, (lPrefix + "smooth").c_str(), lfo.smoothing.load(std::memory_order_acquire));
             obs_data_set_double(settings, (lPrefix + "phase").c_str(), lfo.phaseOffset.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "shape").c_str(), lfo.shape.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "smooth").c_str(), lfo.smoothing.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "drift").c_str(), lfo.drift.load(std::memory_order_acquire));
             obs_data_set_double(settings, (lPrefix + "audiomix").c_str(), lfo.audioSyncMix.load(std::memory_order_acquire));
             obs_data_set_bool(settings, (lPrefix + "bipolar").c_str(), lfo.bipolar.load(std::memory_order_acquire));
+
+            for (int s = 0; s < 4; ++s) {
+                for (int k = 0; k < 8; ++k) {
+                    float m = prog.modMatrix[l][s][k].load(std::memory_order_acquire);
+                    std::string mKey = lPrefix + "mod_" + std::to_string(s) + "_" + std::to_string(k);
+                    obs_data_set_double(settings, mKey.c_str(), m);
+                }
+            }
         }
     }
 }
@@ -139,18 +147,27 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
                 lfo.waveform.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "wave").c_str())), std::memory_order_release);
             if (obs_data_has_user_value(settings, (lPrefix + "div").c_str()))
                 lfo.division.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "div").c_str())), std::memory_order_release);
-            if (obs_data_has_user_value(settings, (lPrefix + "slot").c_str()))
-                lfo.targetSlot.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "slot").c_str())), std::memory_order_release);
-            if (obs_data_has_user_value(settings, (lPrefix + "param").c_str()))
-                lfo.targetParam.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "param").c_str())), std::memory_order_release);
-            if (obs_data_has_user_value(settings, (lPrefix + "smooth").c_str()))
-                lfo.smoothing.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "smooth").c_str())), std::memory_order_release);
             if (obs_data_has_user_value(settings, (lPrefix + "phase").c_str()))
                 lfo.phaseOffset.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "phase").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "shape").c_str()))
+                lfo.shape.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "shape").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "smooth").c_str()))
+                lfo.smoothing.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "smooth").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "drift").c_str()))
+                lfo.drift.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "drift").c_str())), std::memory_order_release);
             if (obs_data_has_user_value(settings, (lPrefix + "audiomix").c_str()))
                 lfo.audioSyncMix.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "audiomix").c_str())), std::memory_order_release);
             if (obs_data_has_user_value(settings, (lPrefix + "bipolar").c_str()))
                 lfo.bipolar.store(obs_data_get_bool(settings, (lPrefix + "bipolar").c_str()), std::memory_order_release);
+
+            for (int s = 0; s < 4; ++s) {
+                for (int k = 0; k < 8; ++k) {
+                    std::string mKey = lPrefix + "mod_" + std::to_string(s) + "_" + std::to_string(k);
+                    if (obs_data_has_user_value(settings, mKey.c_str())) {
+                        prog.modMatrix[l][s][k].store(static_cast<float>(obs_data_get_double(settings, mKey.c_str())), std::memory_order_release);
+                    }
+                }
+            }
         }
     }
 }
@@ -290,9 +307,9 @@ void filterTick(void *data, float seconds)
         cfg.waveform = static_cast<mod::LfoWaveform>(lfo.waveform.load(std::memory_order_acquire));
         cfg.division = static_cast<mod::ClockDivision>(lfo.division.load(std::memory_order_acquire));
         cfg.phaseOffset = lfo.phaseOffset.load(std::memory_order_acquire);
+        cfg.shape = lfo.shape.load(std::memory_order_acquire);
         cfg.smoothing = lfo.smoothing.load(std::memory_order_acquire);
-        cfg.targetSlot = lfo.targetSlot.load(std::memory_order_acquire);
-        cfg.targetParam = lfo.targetParam.load(std::memory_order_acquire);
+        cfg.drift = lfo.drift.load(std::memory_order_acquire);
         cfg.bipolar = lfo.bipolar.load(std::memory_order_acquire);
         ctx->lfoEngine.setConfig(l, cfg);
     }
@@ -300,24 +317,19 @@ void filterTick(void *data, float seconds)
     double beatPos = ctx->midiEngine.getBeatPosition();
     ctx->lfoEngine.update(beatPos, seconds);
 
-    // Start with base knob values [slot][p1..p4] + per-slot Audio mod (K6..K8)
+    // Start with base knob values [slot][0..7]
+    for (int s = 0; s < 4; ++s) {
+        for (int k = 0; k < 8; ++k) {
+            ctx->evaluatedParams[s][k] = prog.slotParams[s][k].load(std::memory_order_acquire);
+        }
+    }
+
+    // Apply 4x4x8 LFO Modulation Matrix (master depth * per-target bipolar modAmount)
     float audioBeat = ctx->audioEngine.getBeatPulse();
     float audioBass = ctx->audioEngine.getBass();
     float audioHigh = ctx->audioEngine.getHigh();
-
-    for (int s = 0; s < 4; ++s) {
-        for (int p = 0; p < 4; ++p) {
-            ctx->evaluatedParams[s][p] = prog.slotParams[s][p].load(std::memory_order_acquire);
-        }
-        float beatAmt = (prog.slotParams[s][5].load(std::memory_order_acquire) - 0.5f) * 2.0f;
-        float bassAmt = (prog.slotParams[s][6].load(std::memory_order_acquire) - 0.5f) * 2.0f;
-        float highAmt = (prog.slotParams[s][7].load(std::memory_order_acquire) - 0.5f) * 2.0f;
-        ctx->evaluatedParams[s][0] += audioBeat * beatAmt + audioBass * bassAmt;
-        ctx->evaluatedParams[s][1] += audioHigh * highAmt;
-    }
-
-    // Apply 4 LFO modulations
     float audioRhythmGate = std::clamp(audioBeat * 1.2f + audioBass * 0.8f, 0.0f, 1.5f);
+
     for (int l = 0; l < 4; ++l) {
         const auto &lfo = prog.lfos[l];
         bool enabled = lfo.enabled.load(std::memory_order_acquire);
@@ -328,12 +340,26 @@ void filterTick(void *data, float seconds)
         float finalLfo = enabled ? (rawLfo * depth * gate) : 0.0f;
         ctx->evaluatedLfoValues[l].store(finalLfo, std::memory_order_release);
 
-        if (!enabled)
+        if (!enabled || depth <= 0.0001f)
             continue;
 
-        int s = lfo.targetSlot.load(std::memory_order_acquire) & 3;
-        int p = lfo.targetParam.load(std::memory_order_acquire) & 3;
-        ctx->evaluatedParams[s][p] += finalLfo;
+        for (int s = 0; s < 4; ++s) {
+            for (int k = 0; k < 8; ++k) {
+                float modAmt = prog.modMatrix[l][s][k].load(std::memory_order_acquire);
+                if (std::abs(modAmt) > 0.0001f) {
+                    ctx->evaluatedParams[s][k] += finalLfo * modAmt;
+                }
+            }
+        }
+    }
+
+    // Apply per-slot Audio mod (K6..K8 -> P1, P1, P2)
+    for (int s = 0; s < 4; ++s) {
+        float beatAmt = (std::clamp(ctx->evaluatedParams[s][5], 0.0f, 1.0f) - 0.5f) * 2.0f;
+        float bassAmt = (std::clamp(ctx->evaluatedParams[s][6], 0.0f, 1.0f) - 0.5f) * 2.0f;
+        float highAmt = (std::clamp(ctx->evaluatedParams[s][7], 0.0f, 1.0f) - 0.5f) * 2.0f;
+        ctx->evaluatedParams[s][0] += audioBeat * beatAmt + audioBass * bassAmt;
+        ctx->evaluatedParams[s][1] += audioHigh * highAmt;
     }
 
     // Apply Global Audio-Reactive modulations
@@ -354,10 +380,11 @@ void filterTick(void *data, float seconds)
         }
     }
 
-    // Clamp final parameters to 0.0 .. 1.0
+    // Clamp final parameters to 0.0 .. 1.0 and publish for UI ModDial live dot
     for (int s = 0; s < 4; ++s) {
-        for (int p = 0; p < 4; ++p) {
-            ctx->evaluatedParams[s][p] = std::clamp(ctx->evaluatedParams[s][p], 0.0f, 1.0f);
+        for (int k = 0; k < 8; ++k) {
+            ctx->evaluatedParams[s][k] = std::clamp(ctx->evaluatedParams[s][k], 0.0f, 1.0f);
+            ctx->displayModParams[s][k].store(ctx->evaluatedParams[s][k], std::memory_order_release);
         }
     }
 }
@@ -425,7 +452,7 @@ void filterRender(void *data, gs_effect_t *)
             gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
         }
 
-        float wetDry = prog.slotParams[slotIdx][4].load(std::memory_order_acquire);
+        float wetDry = ctx->evaluatedParams[slotIdx][4];
         if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, currentTex);
         if (ctx->paramEffectId) gs_effect_set_int(ctx->paramEffectId, prog.slotEffectId[slotIdx].load(std::memory_order_acquire));
         if (ctx->paramP1) gs_effect_set_float(ctx->paramP1, ctx->evaluatedParams[slotIdx][0]);
