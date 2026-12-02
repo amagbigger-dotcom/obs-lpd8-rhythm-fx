@@ -109,13 +109,6 @@ void filterUpdate(void *data, obs_data_t *settings)
     }
 }
 
-static std::atomic<RhythmFilterContext *> g_activeFilterContext{nullptr};
-
-RhythmFilterContext *getActiveFilterContext()
-{
-    return g_activeFilterContext.load(std::memory_order_acquire);
-}
-
 void *filterCreate(obs_data_t *settings, obs_source_t *source)
 {
     auto *ctx = new RhythmFilterContext();
