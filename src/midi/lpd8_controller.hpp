@@ -1,6 +1,7 @@
 #pragma once
 
 #include "midi/midi_engine.hpp"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
