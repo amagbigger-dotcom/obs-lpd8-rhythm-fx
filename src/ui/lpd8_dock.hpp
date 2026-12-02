@@ -80,6 +80,7 @@ private slots:
     void onOverviewClicked();
     void onBipolarToggled(bool checked);
     void onAutoChannelToggled(bool checked);
+    void onPadSyncToggled(bool checked);
     void onMidiDeviceChanged(int comboIndex);
     void onClockDeviceChanged(int comboIndex);
     void onAudioSourceChanged(int comboIndex);
@@ -108,6 +109,7 @@ private:
     std::array<QPushButton *, 4> m_progBtns{};
     QPushButton *m_overviewBtn = nullptr;
     QPushButton *m_autoChBtn = nullptr;
+    QPushButton *m_padSyncBtn = nullptr;
     QPushButton *m_bipolarBtn = nullptr;
     QLabel *m_focusBanner = nullptr;
 

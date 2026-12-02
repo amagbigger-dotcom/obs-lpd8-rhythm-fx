@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.3-alpha` (Global Ch 1 potméterek + PROG 1..4 automatikus váltás MIDI Ch 2–5 csatornákon)
+- **Verzió:** `v0.3.4-alpha` (`PAD: LED SYNC` hardver Toggle/LED szinkron mód + `Note Off` csatorna-váltás `Ch 2–5`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

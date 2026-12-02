@@ -150,6 +150,19 @@ void Lpd8Controller::learnProgram(int progIdx, const MidiMessage &msg)
     }
 }
 
+void Lpd8Controller::handlePadSync(int padIdx, bool isOn)
+{
+    if (padIdx < 0 || padIdx >= 8)
+        return;
+    int progIdx = m_activeProgram.load(std::memory_order_acquire);
+    ProgramState &prog = m_programs[progIdx];
+    if (padIdx < 4) {
+        prog.slotEnabled[padIdx].store(isOn, std::memory_order_release);
+    } else {
+        prog.lfos[padIdx - 4].enabled.store(isOn, std::memory_order_release);
+    }
+}
+
 void Lpd8Controller::handlePadPress(int padIdx)
 {
     if (padIdx < 0 || padIdx >= 8)
@@ -292,7 +305,7 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
     uint8_t channel = msg.status & 0x0F;
 
     if (m_autoChannelSwitch.load(std::memory_order_acquire) &&
-        ((msgType == 0x90 && msg.data2 > 0) || msgType == 0xB0)) {
+        (msgType == 0x90 || msgType == 0x80 || msgType == 0xB0)) {
         for (int i = 0; i < kNumPrograms; ++i) {
             if (m_mapping.progChannel[i].load(std::memory_order_acquire) == static_cast<int>(channel)) {
                 m_activeProgram.store(i, std::memory_order_release);
@@ -339,10 +352,13 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         int padIdx = findPadByNote(msg.data1);
         if (padIdx >= 0) {
             bool isPress = (msgType == 0x90 && msg.data2 > 0);
-            if (isPress)
+            if (m_padSyncMode.load(std::memory_order_acquire)) {
+                handlePadSync(padIdx, isPress);
+            } else if (isPress) {
                 handlePadPress(padIdx);
-            else
+            } else {
                 handlePadRelease(padIdx);
+            }
         }
         return;
     }
@@ -357,10 +373,14 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 
         int padIdx = findPadByCc(msg.data1);
         if (padIdx >= 0) {
-            if (msg.data2 > 0)
+            bool isOn = (msg.data2 > 0);
+            if (m_padSyncMode.load(std::memory_order_acquire)) {
+                handlePadSync(padIdx, isOn);
+            } else if (isOn) {
                 handlePadPress(padIdx);
-            else
+            } else {
                 handlePadRelease(padIdx);
+            }
         }
     }
 }

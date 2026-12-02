@@ -28,3 +28,7 @@
 ## [v0.3.3-alpha] — 2026-12-02 — Global Ch 1 Knobs & PROG 1–4 on Ch 2–5
 - `MidiMapping::progChannel` (`Ch 2, Ch 3, Ch 4, Ch 5` = 0-based `1..4`) hozzáadása és mentése (`settings_version = 3` migrációval).
 - A globális `Ch 1` csatornán érkező potméterek (`K1–K8`) már nem írják felül az aktív programot, míg a `Ch 2–5` padok automatikusan váltanak `PROG 1–4` között (`CH 2-5 AUTO`).
+
+## [v0.3.4-alpha] — 2026-12-02 — Hardware Toggle LED Sync (`PAD: LED SYNC`)
+- `Lpd8Controller::m_padSyncMode` (`PAD: LED SYNC` alapértelmezett `true`, `settings_version = 4` migráció): Akai LPD8 Toggle módban `Note On / CC > 0` mindig bekapcsolja (`true`), `Note Off / vel=0 / CC=0` mindig kikapcsolja (`false`) a slotot/LFO-t, követve a hardver pad LED állapotát.
+- `Note Off` (`0x80`) üzenetekre is működik a `Ch 2–5` automatikus programváltás, és a jobb felső `MIDI` kijelző pontosan kiírja a `Note ON` / `Note OFF` állapotot.

@@ -428,6 +428,18 @@ void Lpd8Dock::setupUi()
     connect(m_autoChBtn, &QPushButton::toggled, this, &Lpd8Dock::onAutoChannelToggled);
     leftCol->addWidget(m_autoChBtn);
 
+    m_padSyncBtn = new QPushButton("PAD: LED SYNC", this);
+    m_padSyncBtn->setCheckable(true);
+    m_padSyncBtn->setFixedSize(76, 22);
+    m_padSyncBtn->setToolTip("Be (LED Sync): Note On = BE, Note Off = KI (Akai LPD8 Toggle módhoz, követi a hardver LED-et).\n"
+                             "Ki (Hold): Rövid nyomás = Ki/Be, Hosszú nyomás = 8 potméter Fókusz.");
+    m_padSyncBtn->setStyleSheet(
+        "QPushButton { font-size: 9px; background-color: #27272a; }"
+        "QPushButton:checked { background-color: #16a34a; border-color: #4ade80; color: #ffffff; }"
+    );
+    connect(m_padSyncBtn, &QPushButton::toggled, this, &Lpd8Dock::onPadSyncToggled);
+    leftCol->addWidget(m_padSyncBtn);
+
     auto *progHint = new QLabel("HW: PROG 1–4\n(Ch2–Ch5)", this);
     progHint->setAlignment(Qt::AlignCenter);
     progHint->setStyleSheet("border: none; color: #71717a; font-size: 9px;");
@@ -699,6 +711,12 @@ void Lpd8Dock::onAutoChannelToggled(bool checked)
     if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setAutoChannelSwitch(checked);
 }
 
+void Lpd8Dock::onPadSyncToggled(bool checked)
+{
+    if (m_updatingFromEngine) return;
+    if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setPadSyncMode(checked);
+}
+
 void Lpd8Dock::onBipolarToggled(bool checked)
 {
     if (m_updatingFromEngine) return;
@@ -916,7 +934,8 @@ void Lpd8Dock::onSyncTimer()
                 m_learnTargetType = 0;
             }
         } else if (!m_learnMode) {
-            QString msgText = (type == 0x90 || type == 0x80) ? QString("Note %1").arg(lastMsg.data1)
+            bool noteOn = (type == 0x90 && lastMsg.data2 > 0);
+            QString msgText = (type == 0x90 || type == 0x80) ? QString("Note %1 %2").arg(lastMsg.data1).arg(noteOn ? "ON" : "OFF")
                             : (type == 0xB0) ? QString("CC %1=%2").arg(lastMsg.data1).arg(lastMsg.data2)
                             : (type == 0xC0) ? QString("ProgChg %1").arg(lastMsg.data1 + 1)
                             : QString("0x%1").arg(lastMsg.status, 2, 16);
@@ -960,6 +979,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
         m_progBtns[p]->setChecked(p == progIdx);
     }
     m_autoChBtn->setChecked(ctx->lpd8.isAutoChannelSwitch());
+    m_padSyncBtn->setChecked(ctx->lpd8.isPadSyncMode());
 
     QString bannerText;
     QString bannerStyle;

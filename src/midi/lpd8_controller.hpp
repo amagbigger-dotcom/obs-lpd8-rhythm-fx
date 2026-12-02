@@ -74,6 +74,9 @@ public:
     bool isAutoChannelSwitch() const { return m_autoChannelSwitch.load(std::memory_order_acquire); }
     void setAutoChannelSwitch(bool en) { m_autoChannelSwitch.store(en, std::memory_order_release); }
 
+    bool isPadSyncMode() const { return m_padSyncMode.load(std::memory_order_acquire); }
+    void setPadSyncMode(bool en) { m_padSyncMode.store(en, std::memory_order_release); }
+
     bool isPadHeld(int padIdx) const { return m_padHeld[padIdx & 7].load(std::memory_order_acquire); }
 
     // Helper to read/write knob 0..7 in current FocusTarget
@@ -93,6 +96,7 @@ public:
 private:
     void handlePadPress(int padIdx);
     void handlePadRelease(int padIdx);
+    void handlePadSync(int padIdx, bool isOn);
     void handleKnobTurn(int knobIdx, float normVal);
     int findPadByNote(int note) const;
     int findPadByCc(int cc) const;
@@ -103,6 +107,7 @@ private:
     std::atomic<int> m_activeProgram{0};
     std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
     std::atomic<bool> m_autoChannelSwitch{true};
+    std::atomic<bool> m_padSyncMode{true};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};
     std::array<std::atomic<bool>, 8> m_padLongFired{};
