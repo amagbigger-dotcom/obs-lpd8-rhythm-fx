@@ -5,6 +5,8 @@
 
 namespace obs_rhythm_fx::filter {
 
+static std::atomic<RhythmFilterContext *> g_activeFilterContext{nullptr};
+
 namespace {
 
 void audioCaptureCallback(void *param, obs_source_t *, const struct audio_data *audioData, bool muted)
@@ -485,6 +487,11 @@ void filterDefaults(obs_data_t *settings)
 }
 
 } // namespace
+
+RhythmFilterContext *getActiveFilterContext()
+{
+    return g_activeFilterContext.load(std::memory_order_acquire);
+}
 
 void registerRhythmFilter()
 {
