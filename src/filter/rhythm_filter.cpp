@@ -48,6 +48,9 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
     const auto &map = ctx->lpd8.mapping();
+    for (int i = 0; i < 4; ++i) {
+        obs_data_set_int(settings, ("map_prog_" + std::to_string(i)).c_str(), map.progChangeVal[i].load(std::memory_order_acquire));
+    }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
         obs_data_set_int(settings, ("map_pad_note_" + idx).c_str(), map.padNote[i].load(std::memory_order_acquire));
@@ -89,6 +92,11 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
 void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
 {
     auto &map = ctx->lpd8.mapping();
+    for (int i = 0; i < 4; ++i) {
+        std::string key = "map_prog_" + std::to_string(i);
+        if (obs_data_has_user_value(settings, key.c_str()))
+            map.progChangeVal[i].store(static_cast<int>(obs_data_get_int(settings, key.c_str())), std::memory_order_release);
+    }
     for (int i = 0; i < 8; ++i) {
         std::string idx = std::to_string(i);
         if (obs_data_has_user_value(settings, ("map_pad_note_" + idx).c_str()))

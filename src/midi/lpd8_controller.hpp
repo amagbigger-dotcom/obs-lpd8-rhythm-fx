@@ -44,6 +44,7 @@ struct MidiMapping {
     std::array<std::atomic<int>, 8> padNote;
     std::array<std::atomic<int>, 8> padCc;
     std::array<std::atomic<int>, 8> knobCc;
+    std::array<std::atomic<int>, 4> progChangeVal;
 };
 
 class Lpd8Controller {
@@ -76,6 +77,7 @@ public:
     // MIDI Learn
     void learnPad(int padIdx, const MidiMessage &msg);
     void learnKnob(int knobIdx, const MidiMessage &msg);
+    void learnProgram(int progIdx, const MidiMessage &msg);
     MidiMapping &mapping() { return m_mapping; }
     const MidiMapping &mapping() const { return m_mapping; }
 

@@ -12,6 +12,9 @@ Lpd8Controller::Lpd8Controller()
 #endif
 
     // Default LPD8 mk2 mapping
+    for (int i = 0; i < 4; ++i) {
+        m_mapping.progChangeVal[i].store(i, std::memory_order_relaxed);
+    }
     for (int i = 0; i < 8; ++i) {
         m_mapping.padNote[i].store(36 + i, std::memory_order_relaxed);
         m_mapping.padCc[i].store(20 + i, std::memory_order_relaxed);
@@ -118,6 +121,15 @@ void Lpd8Controller::learnKnob(int knobIdx, const MidiMessage &msg)
         return;
     if ((msg.status & 0xF0) == 0xB0) {
         m_mapping.knobCc[knobIdx].store(msg.data1, std::memory_order_release);
+    }
+}
+
+void Lpd8Controller::learnProgram(int progIdx, const MidiMessage &msg)
+{
+    if (progIdx < 0 || progIdx >= kNumPrograms)
+        return;
+    if ((msg.status & 0xF0) == 0xC0) {
+        m_mapping.progChangeVal[progIdx].store(msg.data1, std::memory_order_release);
     }
 }
 
@@ -270,13 +282,15 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         m_activeProgram.store(channel, std::memory_order_release);
     }
 
-    // Program Change (PROG CHNG mode on LPD8 mk2: Pad 1..4 sends 0..3)
+    // Program Change (PROG CHNG mode on LPD8 mk2)
     if (msgType == 0xC0) {
-        if (msg.data1 < kNumPrograms) {
-            m_activeProgram.store(msg.data1, std::memory_order_release);
-        } else {
-            m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
+        for (int i = 0; i < kNumPrograms; ++i) {
+            if (m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+                m_activeProgram.store(i, std::memory_order_release);
+                return;
+            }
         }
+        m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
         return;
     }
 

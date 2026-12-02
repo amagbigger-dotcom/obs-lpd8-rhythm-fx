@@ -107,6 +107,7 @@ void Lpd8Dock::setupUi()
     topBar->addWidget(m_audioMeter);
 
     m_bpmLabel = new QLabel("120.0 BPM (INT)", this);
+    m_bpmLabel->setFixedWidth(135);
     m_bpmLabel->setStyleSheet("font-weight: bold; color: #facc15; padding: 0 4px;");
     topBar->addWidget(m_bpmLabel);
 
@@ -117,11 +118,13 @@ void Lpd8Dock::setupUi()
 
     m_learnBtn = new QPushButton("MIDI LEARN", this);
     m_learnBtn->setCheckable(true);
+    m_learnBtn->setFixedWidth(88);
     m_learnBtn->setStyleSheet("QPushButton:checked { background-color: #eab308; color: #000000; border-color: #fde047; }");
     connect(m_learnBtn, &QPushButton::toggled, this, &Lpd8Dock::onMidiLearnToggled);
     topBar->addWidget(m_learnBtn);
 
     m_lastMidiLabel = new QLabel("MIDI: --", this);
+    m_lastMidiLabel->setFixedWidth(155);
     m_lastMidiLabel->setStyleSheet("color: #a1a1aa; font-size: 10px;");
     topBar->addWidget(m_lastMidiLabel);
 
@@ -280,6 +283,7 @@ void Lpd8Dock::setupUi()
 
             m_knobValues[kIdx] = new QLabel("0%", this);
             m_knobValues[kIdx]->setAlignment(Qt::AlignCenter);
+            m_knobValues[kIdx]->setFixedWidth(74);
             m_knobValues[kIdx]->setStyleSheet("border: none; font-size: 10px; color: #38bdf8;");
 
             cell->addWidget(m_knobs[kIdx], 0, Qt::AlignCenter);
@@ -385,6 +389,13 @@ void Lpd8Dock::onMidiLearnToggled(bool checked)
 
 void Lpd8Dock::onProgramClicked(int progIndex)
 {
+    if (m_learnMode) {
+        m_learnTargetType = 3;
+        m_learnTargetIndex = progIndex;
+        m_lastMidiLabel->setText(QString("LEARN: PROG CHNG+PAD %1!").arg(progIndex + 1));
+        updatePadAndKnobVisuals();
+        return;
+    }
     auto *ctx = filter::getActiveFilterContext();
     if (!ctx) return;
     ctx->lpd8.setActiveProgram(progIndex);
@@ -553,11 +564,15 @@ void Lpd8Dock::onSyncTimer()
         if (m_learnMode && m_learnTargetType != 0) {
             if (m_learnTargetType == 1 && (type == 0x90 || type == 0xB0)) {
                 ctx->lpd8.learnPad(m_learnTargetIndex, lastMsg);
-                m_lastMidiLabel->setText(QString("OK! PAD %1 tanítva (%2 %3)").arg(m_learnTargetIndex + 1).arg(type == 0x90 ? "Note" : "CC").arg(lastMsg.data1));
+                m_lastMidiLabel->setText(QString("OK! PAD %1 (%2 %3)").arg(m_learnTargetIndex + 1).arg(type == 0x90 ? "Note" : "CC").arg(lastMsg.data1));
                 m_learnTargetType = 0;
             } else if (m_learnTargetType == 2 && type == 0xB0) {
                 ctx->lpd8.learnKnob(m_learnTargetIndex, lastMsg);
-                m_lastMidiLabel->setText(QString("OK! K%1 tanítva (CC %2)").arg(m_learnTargetIndex + 1).arg(lastMsg.data1));
+                m_lastMidiLabel->setText(QString("OK! K%1 (CC %2)").arg(m_learnTargetIndex + 1).arg(lastMsg.data1));
+                m_learnTargetType = 0;
+            } else if (m_learnTargetType == 3 && type == 0xC0) {
+                ctx->lpd8.learnProgram(m_learnTargetIndex, lastMsg);
+                m_lastMidiLabel->setText(QString("OK! PROG %1 (PC %2)").arg(m_learnTargetIndex + 1).arg(lastMsg.data1));
                 m_learnTargetType = 0;
             }
         } else if (!m_learnMode) {
