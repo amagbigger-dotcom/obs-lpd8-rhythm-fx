@@ -35,3 +35,7 @@
 
 ## [v0.3.5-alpha] — 2026-12-02 — Non-Toggling Hardware Knob Focus (`PC: FÓKUSZ`)
 - `Lpd8Controller::m_pcFocusMode` (`PC: FÓKUSZ` alapértelmezett `true`, `settings_version = 5` migráció): Akai LPD8 `PROG CHNG` módban a `PAD 1–4` (`PC 0..3`) átviszi a 8 potmétert `FX 1–4`-re, a `PAD 5–8` (`PC 4..7`) pedig `LFO 1–4`-re anélkül, hogy az effekt vagy LFO ki/be kapcsolási állapotát megváltoztatná.
+
+## [v0.3.6-alpha] — 2026-12-02 — `PROG CHNG` for Programs 1–4, `CC: FÓKUSZ` for Knob Focus
+- `PROG CHNG` (`0xC0`) visszaállítva Program 1–4 (`PROG 1–4`) váltásra (`PAD 1–4`).
+- Hozzáadva a `CC: FÓKUSZ` mód (`m_ccFocusMode` alapértelmezett `true`, `settings_version = 6`): a kontroller `CC` gomb + `PAD 1–8` megnyomása átviszi a 8 potméter fókuszát (`FX 1–4` / `LFO 1–4`) a Note/Toggle LED állapotának megváltoztatása nélkül.

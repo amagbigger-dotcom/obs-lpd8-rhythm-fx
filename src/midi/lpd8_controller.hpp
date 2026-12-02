@@ -77,8 +77,8 @@ public:
     bool isPadSyncMode() const { return m_padSyncMode.load(std::memory_order_acquire); }
     void setPadSyncMode(bool en) { m_padSyncMode.store(en, std::memory_order_release); }
 
-    bool isPcFocusMode() const { return m_pcFocusMode.load(std::memory_order_acquire); }
-    void setPcFocusMode(bool en) { m_pcFocusMode.store(en, std::memory_order_release); }
+    bool isCcFocusMode() const { return m_ccFocusMode.load(std::memory_order_acquire); }
+    void setCcFocusMode(bool en) { m_ccFocusMode.store(en, std::memory_order_release); }
 
     bool isPadHeld(int padIdx) const { return m_padHeld[padIdx & 7].load(std::memory_order_acquire); }
 
@@ -111,7 +111,7 @@ private:
     std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
     std::atomic<bool> m_autoChannelSwitch{true};
     std::atomic<bool> m_padSyncMode{true};
-    std::atomic<bool> m_pcFocusMode{true};
+    std::atomic<bool> m_ccFocusMode{true};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};
     std::array<std::atomic<bool>, 8> m_padLongFired{};

@@ -440,17 +440,17 @@ void Lpd8Dock::setupUi()
     connect(m_padSyncBtn, &QPushButton::toggled, this, &Lpd8Dock::onPadSyncToggled);
     leftCol->addWidget(m_padSyncBtn);
 
-    m_pcFocusBtn = new QPushButton("PC: FÓKUSZ", this);
-    m_pcFocusBtn->setCheckable(true);
-    m_pcFocusBtn->setFixedSize(76, 22);
-    m_pcFocusBtn->setToolTip("Be: PROG CHNG + PAD 1–4 = FX 1–4 fókusz | PAD 5–8 = LFO 1–4 fókusz (ki/be kapcsolás nélkül!).\n"
-                             "Ki: PROG CHNG + PAD 1–4 = Program 1–4 váltás.");
-    m_pcFocusBtn->setStyleSheet(
+    m_ccFocusBtn = new QPushButton("CC: FÓKUSZ", this);
+    m_ccFocusBtn->setCheckable(true);
+    m_ccFocusBtn->setFixedSize(76, 22);
+    m_ccFocusBtn->setToolTip("Be: LPD8 CC gomb + PAD 1–4 = FX 1–4 fókusz | PAD 5–8 = LFO 1–4 fókusz (ki/be kapcsolás nélkül!).\n"
+                             "A PROG CHNG + PAD 1–4 továbbra is PROG 1–4 programot vált.");
+    m_ccFocusBtn->setStyleSheet(
         "QPushButton { font-size: 9px; background-color: #27272a; }"
         "QPushButton:checked { background-color: #7c3aed; border-color: #a78bfa; color: #ffffff; }"
     );
-    connect(m_pcFocusBtn, &QPushButton::toggled, this, &Lpd8Dock::onPcFocusToggled);
-    leftCol->addWidget(m_pcFocusBtn);
+    connect(m_ccFocusBtn, &QPushButton::toggled, this, &Lpd8Dock::onCcFocusToggled);
+    leftCol->addWidget(m_ccFocusBtn);
 
     auto *progHint = new QLabel("HW: PROG 1–4\n(Ch2–Ch5)", this);
     progHint->setAlignment(Qt::AlignCenter);
@@ -729,10 +729,10 @@ void Lpd8Dock::onPadSyncToggled(bool checked)
     if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setPadSyncMode(checked);
 }
 
-void Lpd8Dock::onPcFocusToggled(bool checked)
+void Lpd8Dock::onCcFocusToggled(bool checked)
 {
     if (m_updatingFromEngine) return;
-    if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setPcFocusMode(checked);
+    if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setCcFocusMode(checked);
 }
 
 void Lpd8Dock::onBipolarToggled(bool checked)
@@ -998,7 +998,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
     }
     m_autoChBtn->setChecked(ctx->lpd8.isAutoChannelSwitch());
     m_padSyncBtn->setChecked(ctx->lpd8.isPadSyncMode());
-    m_pcFocusBtn->setChecked(ctx->lpd8.isPcFocusMode());
+    m_ccFocusBtn->setChecked(ctx->lpd8.isCcFocusMode());
 
     QString bannerText;
     QString bannerStyle;

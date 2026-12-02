@@ -316,20 +316,11 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 
     if (msgType == 0xC0) {
         for (int i = 0; i < kNumPrograms; ++i) {
-            if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
-                m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0xC0 &&
-                m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+            int t = m_mapping.progTriggerType[i].load(std::memory_order_acquire);
+            if (t == 0xC0 && m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
                 m_activeProgram.store(i, std::memory_order_release);
                 return;
             }
-        }
-        if (m_pcFocusMode.load(std::memory_order_acquire)) {
-            int idx = msg.data1 % 8;
-            FocusTarget target = (idx < 4)
-                ? static_cast<FocusTarget>(static_cast<int>(FocusTarget::Slot1) + idx)
-                : static_cast<FocusTarget>(static_cast<int>(FocusTarget::Lfo1) + (idx - 4));
-            setFocusTarget(target);
-            return;
         }
         m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
         return;
@@ -382,13 +373,20 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 
         int padIdx = findPadByCc(msg.data1);
         if (padIdx >= 0) {
-            bool isOn = (msg.data2 > 0);
-            if (m_padSyncMode.load(std::memory_order_acquire)) {
-                handlePadSync(padIdx, isOn);
-            } else if (isOn) {
-                handlePadPress(padIdx);
+            if (m_ccFocusMode.load(std::memory_order_acquire)) {
+                FocusTarget target = (padIdx < 4)
+                    ? static_cast<FocusTarget>(static_cast<int>(FocusTarget::Slot1) + padIdx)
+                    : static_cast<FocusTarget>(static_cast<int>(FocusTarget::Lfo1) + (padIdx - 4));
+                setFocusTarget(target);
             } else {
-                handlePadRelease(padIdx);
+                bool isOn = (msg.data2 > 0);
+                if (m_padSyncMode.load(std::memory_order_acquire)) {
+                    handlePadSync(padIdx, isOn);
+                } else if (isOn) {
+                    handlePadPress(padIdx);
+                } else {
+                    handlePadRelease(padIdx);
+                }
             }
         }
     }
