@@ -1,11 +1,27 @@
 #include "midi/lpd8_controller.hpp"
+#include "filter/effect_registry.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace obs_rhythm_fx::midi {
 
 Lpd8Controller::Lpd8Controller()
 {
-    // Initialize default 4-program effect chains matching lpd8_default_programs.json
+#ifdef _WIN32
+    QueryPerformanceFrequency(&m_qpcFreq);
+#endif
+
+    // Default LPD8 mk2 mapping
+    for (int i = 0; i < 8; ++i) {
+        m_mapping.padNote[i].store(36 + i, std::memory_order_relaxed);
+        m_mapping.padCc[i].store(20 + i, std::memory_order_relaxed);
+        m_mapping.knobCc[i].store(1 + i, std::memory_order_relaxed);
+        m_padHeld[i].store(false, std::memory_order_relaxed);
+        m_padLongFired[i].store(false, std::memory_order_relaxed);
+        m_padPressQpc[i].store(0, std::memory_order_relaxed);
+    }
+
+    // 4 distinct effect chains for PROG 1..4
     const int defaultEffects[4][4] = {
         {0, 1, 2, 9},   // PROG 1: Kaleidoscope, Fisheye, RGB Grid, Beat Zoom
         {6, 5, 3, 4},   // PROG 2: Slice Glitch, RGB Split, Wave Warp, Pixelate
@@ -13,18 +29,36 @@ Lpd8Controller::Lpd8Controller()
         {10, 13, 14, 15}// PROG 4: CRT/VHS, Halftone, Edge Glow, Strobe
     };
 
+    const int defaultWaves[4] = {0, 1, 3, 4}; // Sine, Tri, SawDown, Square
+    const int defaultDivs[4]  = {2, 1, 3, 2}; // 1/4, 1/2, 1/8, 1/4
+
     for (int p = 0; p < kNumPrograms; ++p) {
         for (int s = 0; s < kNumSlots; ++s) {
-            m_programs[p].slotEffectId[s].store(defaultEffects[p][s], std::memory_order_relaxed);
+            int effId = defaultEffects[p][s];
+            const auto &desc = filter::EffectRegistry::getEffect(effId);
+            m_programs[p].slotEffectId[s].store(effId, std::memory_order_relaxed);
             m_programs[p].slotEnabled[s].store(s == 0, std::memory_order_relaxed);
-            m_programs[p].slotParams[s][0].store(0.35f, std::memory_order_relaxed);
-            m_programs[p].slotParams[s][1].store(0.50f, std::memory_order_relaxed);
-            m_programs[p].slotParams[s][2].store(0.50f, std::memory_order_relaxed);
-            m_programs[p].slotParams[s][3].store(0.50f, std::memory_order_relaxed);
+            m_programs[p].slotParams[s][0].store(desc.defaultParams[0], std::memory_order_relaxed);
+            m_programs[p].slotParams[s][1].store(desc.defaultParams[1], std::memory_order_relaxed);
+            m_programs[p].slotParams[s][2].store(desc.defaultParams[2], std::memory_order_relaxed);
+            m_programs[p].slotParams[s][3].store(desc.defaultParams[3], std::memory_order_relaxed);
+            m_programs[p].slotParams[s][4].store(1.0f, std::memory_order_relaxed); // Wet/Dry Mix = 100%
+            m_programs[p].slotParams[s][5].store(0.5f, std::memory_order_relaxed); // Beat->P1 = 0%
+            m_programs[p].slotParams[s][6].store(0.5f, std::memory_order_relaxed); // Bass->P1 = 0%
+            m_programs[p].slotParams[s][7].store(0.5f, std::memory_order_relaxed); // High->P2 = 0%
         }
         for (int l = 0; l < kNumLfos; ++l) {
-            m_programs[p].lfoEnabled[l].store(l == 0, std::memory_order_relaxed);
-            m_programs[p].lfoDepth[l].store(0.40f, std::memory_order_relaxed);
+            auto &lfo = m_programs[p].lfos[l];
+            lfo.enabled.store(l == 0, std::memory_order_relaxed);
+            lfo.depth.store(0.40f, std::memory_order_relaxed);
+            lfo.waveform.store(defaultWaves[l], std::memory_order_relaxed);
+            lfo.division.store(defaultDivs[l], std::memory_order_relaxed);
+            lfo.targetSlot.store(l, std::memory_order_relaxed);
+            lfo.targetParam.store(0, std::memory_order_relaxed);
+            lfo.smoothing.store(0.05f, std::memory_order_relaxed);
+            lfo.phaseOffset.store(0.0f, std::memory_order_relaxed);
+            lfo.audioSyncMix.store(0.0f, std::memory_order_relaxed);
+            lfo.bipolar.store(true, std::memory_order_relaxed);
         }
     }
 }
@@ -34,88 +68,246 @@ void Lpd8Controller::setActiveProgram(int progIndex)
     m_activeProgram.store(std::clamp(progIndex, 0, kNumPrograms - 1), std::memory_order_release);
 }
 
+void Lpd8Controller::setFocusTarget(FocusTarget target)
+{
+    m_focusTarget.store(static_cast<int>(target), std::memory_order_release);
+}
+
+int Lpd8Controller::findPadByNote(int note) const
+{
+    for (int i = 0; i < 8; ++i) {
+        if (m_mapping.padNote[i].load(std::memory_order_acquire) == note)
+            return i;
+    }
+    return -1;
+}
+
+int Lpd8Controller::findPadByCc(int cc) const
+{
+    for (int i = 0; i < 8; ++i) {
+        if (m_mapping.padCc[i].load(std::memory_order_acquire) == cc)
+            return i;
+    }
+    return -1;
+}
+
+int Lpd8Controller::findKnobByCc(int cc) const
+{
+    for (int i = 0; i < 8; ++i) {
+        if (m_mapping.knobCc[i].load(std::memory_order_acquire) == cc)
+            return i;
+    }
+    return -1;
+}
+
+void Lpd8Controller::learnPad(int padIdx, const MidiMessage &msg)
+{
+    if (padIdx < 0 || padIdx >= 8)
+        return;
+    uint8_t type = msg.status & 0xF0;
+    if (type == 0x90 || type == 0x80) {
+        m_mapping.padNote[padIdx].store(msg.data1, std::memory_order_release);
+    } else if (type == 0xB0) {
+        m_mapping.padCc[padIdx].store(msg.data1, std::memory_order_release);
+    }
+}
+
+void Lpd8Controller::learnKnob(int knobIdx, const MidiMessage &msg)
+{
+    if (knobIdx < 0 || knobIdx >= 8)
+        return;
+    if ((msg.status & 0xF0) == 0xB0) {
+        m_mapping.knobCc[knobIdx].store(msg.data1, std::memory_order_release);
+    }
+}
+
+void Lpd8Controller::handlePadPress(int padIdx)
+{
+    if (padIdx < 0 || padIdx >= 8)
+        return;
+#ifdef _WIN32
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    m_padPressQpc[padIdx].store(now.QuadPart, std::memory_order_release);
+#endif
+    m_padLongFired[padIdx].store(false, std::memory_order_release);
+    m_padHeld[padIdx].store(true, std::memory_order_release);
+}
+
+void Lpd8Controller::handlePadRelease(int padIdx)
+{
+    if (padIdx < 0 || padIdx >= 8)
+        return;
+
+    bool wasHeld = m_padHeld[padIdx].exchange(false, std::memory_order_acq_rel);
+    bool longFired = m_padLongFired[padIdx].load(std::memory_order_acquire);
+
+    if (wasHeld && !longFired) {
+        // Short press -> Toggle Effect Slot (PAD 1..4) or LFO (PAD 5..8)
+        int progIdx = m_activeProgram.load(std::memory_order_acquire);
+        ProgramState &prog = m_programs[progIdx];
+        if (padIdx < 4) {
+            bool cur = prog.slotEnabled[padIdx].load(std::memory_order_acquire);
+            prog.slotEnabled[padIdx].store(!cur, std::memory_order_release);
+        } else {
+            int lfoIdx = padIdx - 4;
+            bool cur = prog.lfos[lfoIdx].enabled.load(std::memory_order_acquire);
+            prog.lfos[lfoIdx].enabled.store(!cur, std::memory_order_release);
+        }
+    }
+}
+
+void Lpd8Controller::updateHoldTimers()
+{
+#ifdef _WIN32
+    if (m_qpcFreq.QuadPart <= 0)
+        return;
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    for (int i = 0; i < 8; ++i) {
+        if (!m_padHeld[i].load(std::memory_order_acquire))
+            continue;
+        if (m_padLongFired[i].load(std::memory_order_acquire))
+            continue;
+        int64_t startQpc = m_padPressQpc[i].load(std::memory_order_acquire);
+        double elapsed = static_cast<double>(now.QuadPart - startQpc) /
+                         static_cast<double>(m_qpcFreq.QuadPart);
+        if (elapsed >= kLongPressSec) {
+            m_padLongFired[i].store(true, std::memory_order_release);
+            // Switch all 8 knobs (K1..K8) to this Effect Slot or LFO
+            FocusTarget target = (i < 4)
+                ? static_cast<FocusTarget>(static_cast<int>(FocusTarget::Slot1) + i)
+                : static_cast<FocusTarget>(static_cast<int>(FocusTarget::Lfo1) + (i - 4));
+            setFocusTarget(target);
+        }
+    }
+#endif
+}
+
+float Lpd8Controller::getFocusedKnobValue(int knobIdx) const
+{
+    int k = knobIdx & 7;
+    int progIdx = m_activeProgram.load(std::memory_order_acquire);
+    const ProgramState &prog = m_programs[progIdx];
+    FocusTarget target = getFocusTarget();
+
+    if (target == FocusTarget::Overview) {
+        if (k < 4)
+            return prog.lfos[k].depth.load(std::memory_order_acquire);
+        return prog.slotParams[k - 4][0].load(std::memory_order_acquire);
+    }
+
+    int t = static_cast<int>(target);
+    if (t >= 1 && t <= 4) {
+        int slot = t - 1;
+        return prog.slotParams[slot][k].load(std::memory_order_acquire);
+    }
+
+    int lfoIdx = t - 5;
+    const auto &lfo = prog.lfos[lfoIdx];
+    switch (k) {
+    case 0: return lfo.depth.load(std::memory_order_acquire);
+    case 1: return static_cast<float>(lfo.waveform.load(std::memory_order_acquire)) / 5.0f;
+    case 2: return static_cast<float>(lfo.division.load(std::memory_order_acquire)) / 7.0f;
+    case 3: return static_cast<float>(lfo.targetSlot.load(std::memory_order_acquire)) / 3.0f;
+    case 4: return static_cast<float>(lfo.targetParam.load(std::memory_order_acquire)) / 3.0f;
+    case 5: return lfo.smoothing.load(std::memory_order_acquire) / 0.95f;
+    case 6: return lfo.phaseOffset.load(std::memory_order_acquire);
+    case 7: return lfo.audioSyncMix.load(std::memory_order_acquire);
+    default: return 0.0f;
+    }
+}
+
+void Lpd8Controller::setFocusedKnobValue(int knobIdx, float normVal)
+{
+    handleKnobTurn(knobIdx, std::clamp(normVal, 0.0f, 1.0f));
+}
+
+void Lpd8Controller::handleKnobTurn(int knobIdx, float normVal)
+{
+    int k = knobIdx & 7;
+    int progIdx = m_activeProgram.load(std::memory_order_acquire);
+    ProgramState &prog = m_programs[progIdx];
+    FocusTarget target = getFocusTarget();
+
+    if (target == FocusTarget::Overview) {
+        if (k < 4) {
+            prog.lfos[k].depth.store(normVal, std::memory_order_release);
+        } else {
+            prog.slotParams[k - 4][0].store(normVal, std::memory_order_release);
+        }
+        return;
+    }
+
+    int t = static_cast<int>(target);
+    if (t >= 1 && t <= 4) {
+        int slot = t - 1;
+        prog.slotParams[slot][k].store(normVal, std::memory_order_release);
+        return;
+    }
+
+    int lfoIdx = t - 5;
+    auto &lfo = prog.lfos[lfoIdx];
+    switch (k) {
+    case 0: lfo.depth.store(normVal, std::memory_order_release); break;
+    case 1: lfo.waveform.store(std::clamp(static_cast<int>(std::lround(normVal * 5.0f)), 0, 5), std::memory_order_release); break;
+    case 2: lfo.division.store(std::clamp(static_cast<int>(std::lround(normVal * 7.0f)), 0, 7), std::memory_order_release); break;
+    case 3: lfo.targetSlot.store(std::clamp(static_cast<int>(std::lround(normVal * 3.0f)), 0, 3), std::memory_order_release); break;
+    case 4: lfo.targetParam.store(std::clamp(static_cast<int>(std::lround(normVal * 3.0f)), 0, 3), std::memory_order_release); break;
+    case 5: lfo.smoothing.store(std::clamp(normVal * 0.95f, 0.0f, 0.95f), std::memory_order_release); break;
+    case 6: lfo.phaseOffset.store(normVal, std::memory_order_release); break;
+    case 7: lfo.audioSyncMix.store(normVal, std::memory_order_release); break;
+    default: break;
+    }
+}
+
 void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 {
     uint8_t msgType = msg.status & 0xF0;
-    uint8_t channel = msg.status & 0x0F; // 0..15 (Ch 1..4 maps to PROG 1..4)
+    uint8_t channel = msg.status & 0x0F;
 
-    // Auto-switch active program if message comes on MIDI Channel 1..4
-    if (channel < kNumPrograms) {
+    if (m_autoChannelSwitch.load(std::memory_order_acquire) && channel < kNumPrograms) {
         m_activeProgram.store(channel, std::memory_order_release);
     }
 
-    int progIdx = m_activeProgram.load(std::memory_order_acquire);
-    ProgramState &prog = m_programs[progIdx];
-
-    // Program Change message directly selects PROG 1..4
+    // Program Change (PROG CHNG mode on LPD8 mk2: Pad 1..4 sends 0..3)
     if (msgType == 0xC0) {
         if (msg.data1 < kNumPrograms) {
             m_activeProgram.store(msg.data1, std::memory_order_release);
+        } else {
+            m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
         }
         return;
     }
 
-    // Note On (Pad press: PAD 1..4 = Effect On/Off, PAD 5..8 = LFO On/Off)
-    // Default Akai LPD8 mk2 pad notes: 36..43 (C1..G1), also supports 0..7
-    if (msgType == 0x90 && msg.data2 > 0) {
-        int padIdx = -1;
-        if (msg.data1 >= 36 && msg.data1 <= 43) {
-            padIdx = msg.data1 - 36;
-        } else if (msg.data1 <= 7) {
-            padIdx = msg.data1;
-        }
-
-        if (padIdx >= 0 && padIdx < 4) {
-            // Bottom row PAD 1..4 -> Toggle Effect Slot 1..4
-            bool cur = prog.slotEnabled[padIdx].load(std::memory_order_acquire);
-            prog.slotEnabled[padIdx].store(!cur, std::memory_order_release);
-            m_focusedSlot.store(padIdx, std::memory_order_release);
-        } else if (padIdx >= 4 && padIdx < 8) {
-            // Top row PAD 5..8 -> Toggle LFO 1..4
-            int lfoIdx = padIdx - 4;
-            bool cur = prog.lfoEnabled[lfoIdx].load(std::memory_order_acquire);
-            prog.lfoEnabled[lfoIdx].store(!cur, std::memory_order_release);
+    // Note On / Note Off
+    if (msgType == 0x90 || msgType == 0x80) {
+        int padIdx = findPadByNote(msg.data1);
+        if (padIdx >= 0) {
+            bool isPress = (msgType == 0x90 && msg.data2 > 0);
+            if (isPress)
+                handlePadPress(padIdx);
+            else
+                handlePadRelease(padIdx);
         }
         return;
     }
 
-    // Control Change (Knobs K1..K8 -> CC 1..8, or Pad CC mode -> CC 20..27)
+    // Control Change
     if (msgType == 0xB0) {
-        float normVal = static_cast<float>(msg.data2) / 127.0f;
-
-        // Top row knobs K1..K4 (CC 1..4) -> LFO 1..4 Intensity (Depth)
-        if (msg.data1 >= 1 && msg.data1 <= 4) {
-            int lfoIdx = msg.data1 - 1;
-            prog.lfoDepth[lfoIdx].store(normVal, std::memory_order_release);
+        int knobIdx = findKnobByCc(msg.data1);
+        if (knobIdx >= 0) {
+            float normVal = static_cast<float>(msg.data2) / 127.0f;
+            handleKnobTurn(knobIdx, normVal);
             return;
         }
 
-        // Bottom row knobs K5..K8 (CC 5..8) -> Effect Parameters
-        if (msg.data1 >= 5 && msg.data1 <= 8) {
-            int knobIdx = msg.data1 - 5; // 0..3
-            if (getKnobMode() == KnobMode::LiveChain) {
-                // Controls P1 of Slot 1..4 aligned with PAD 1..4
-                prog.slotParams[knobIdx][0].store(normVal, std::memory_order_release);
-            } else {
-                // Controls P1..P4 of currently focused Effect Slot
-                int slot = m_focusedSlot.load(std::memory_order_acquire);
-                prog.slotParams[slot][knobIdx].store(normVal, std::memory_order_release);
-            }
-            return;
-        }
-
-        // Optional Pad CC mode (CC 20..27)
-        if (msg.data1 >= 20 && msg.data1 <= 27 && msg.data2 > 0) {
-            int padIdx = msg.data1 - 20;
-            if (padIdx < 4) {
-                bool cur = prog.slotEnabled[padIdx].load(std::memory_order_acquire);
-                prog.slotEnabled[padIdx].store(!cur, std::memory_order_release);
-                m_focusedSlot.store(padIdx, std::memory_order_release);
-            } else {
-                int lfoIdx = padIdx - 4;
-                bool cur = prog.lfoEnabled[lfoIdx].load(std::memory_order_acquire);
-                prog.lfoEnabled[lfoIdx].store(!cur, std::memory_order_release);
-            }
+        int padIdx = findPadByCc(msg.data1);
+        if (padIdx >= 0) {
+            if (msg.data2 > 0)
+                handlePadPress(padIdx);
+            else
+                handlePadRelease(padIdx);
         }
     }
 }

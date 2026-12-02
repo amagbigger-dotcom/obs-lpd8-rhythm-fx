@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.1.0-alpha` (Alaparchitektúra, WinMM MIDI Clock, 4 LFO, Audio-reaktivitás, 16 GPU Shader effekt)
+- **Verzió:** `v0.2.0-alpha` (Akai LPD8 mk2 Qt Dock, Long-Press 8-potméteres fókusz, többportos MIDI Clock, MIDI Learn, programonkénti 4×4 LFO & Effektlánc)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
@@ -12,6 +12,7 @@
 - [x] 4 független LFO motor 6 hullámformával és MIDI Clock osztásokkal (`src/modulation/lfo_engine.*`)
 - [x] 3-sávos Audio-reaktív (Bass/Mid/High) és Beat/Onset detektor (`src/modulation/audio_reactive.*`)
 - [x] Mind a 16 vizuális effekt regisztrációja és GPU shader implementációja (`data/effects/rhythm_fx_chain.effect`, `src/filter/effect_registry.*`)
+- [x] Teljes Akai LPD8 mk2 Qt Dock kezelőfelület (MIDI/Clock/Audio választók, `PROG 1–4`, rövid/hosszú Pad-nyomás 8-potméteres fókuszhoz, 16 effekt legördülő, dinamikus `K1–K8` feliratok, MIDI Learn) (`src/ui/lpd8_dock.*`)
 
 ## Következő Lépések (Next Steps)
 1. OBS SDK útvonal (`LIBOBS_INCLUDE_DIR`, `LIBOBS_LIB`) beállítása és első MSVC Release fordítás tesztelése.

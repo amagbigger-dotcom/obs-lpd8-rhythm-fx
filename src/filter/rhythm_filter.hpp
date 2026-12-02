@@ -6,6 +6,7 @@
 #include "modulation/lfo_engine.hpp"
 #include "modulation/audio_reactive.hpp"
 #include <array>
+#include <atomic>
 #include <string>
 
 namespace obs_rhythm_fx::filter {
@@ -20,6 +21,7 @@ struct RhythmFilterContext {
     gs_eparam_t *paramP2 = nullptr;
     gs_eparam_t *paramP3 = nullptr;
     gs_eparam_t *paramP4 = nullptr;
+    gs_eparam_t *paramWetDry = nullptr;
     gs_eparam_t *paramTime = nullptr;
     gs_eparam_t *paramBeatPhase = nullptr;
     gs_eparam_t *paramAudioBass = nullptr;
@@ -38,13 +40,20 @@ struct RhythmFilterContext {
 
     obs_source_t *audioTapSource = nullptr;
     std::string audioSourceName;
+    bool initializedFromSettings = false;
 
     float totalTimeSec = 0.0f;
     // Computed final parameters for the 4 active slots [slot][p1..p4]
     std::array<std::array<float, 4>, 4> evaluatedParams{};
+    std::array<std::atomic<float>, 4> evaluatedLfoValues{};
 };
 
 void registerRhythmFilter();
 RhythmFilterContext *getActiveFilterContext();
+
+// Thread-safe helpers called from UI Dock
+void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex);
+void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex);
+void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName);
 
 } // namespace obs_rhythm_fx::filter

@@ -15,9 +15,9 @@ void audioCaptureCallback(void *param, obs_source_t *, const struct audio_data *
     if (!ctx || muted || !audioData || !audioData->data[0] || audioData->frames == 0)
         return;
 
-    const float *samples = reinterpret_cast<const float *>(audioData->data[0]);
-    uint32_t sampleRate = audio_output_get_sample_rate(obs_get_audio());
-    ctx->audioEngine.processAudioBuffer(samples, audioData->frames, sampleRate);
+    const float *ch0 = reinterpret_cast<const float *>(audioData->data[0]);
+    const float *ch1 = audioData->data[1] ? reinterpret_cast<const float *>(audioData->data[1]) : nullptr;
+    ctx->audioEngine.processAudioBuffer(ch0, ch1, audioData->frames, 48000);
 }
 
 void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
@@ -27,24 +27,137 @@ void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
         obs_source_release(ctx->audioTapSource);
         ctx->audioTapSource = nullptr;
     }
+
     ctx->audioSourceName = sourceName ? sourceName : "";
-    if (!ctx->audioSourceName.empty()) {
-        obs_source_t *src = obs_get_source_by_name(ctx->audioSourceName.c_str());
-        if (src) {
-            ctx->audioTapSource = src;
-            obs_source_add_audio_capture_callback(ctx->audioTapSource, audioCaptureCallback, ctx);
+    if (ctx->audioSourceName.empty())
+        return;
+
+    obs_source_t *src = obs_get_source_by_name(ctx->audioSourceName.c_str());
+    if (src) {
+        obs_source_add_audio_capture_callback(src, audioCaptureCallback, ctx);
+        ctx->audioTapSource = src;
+    }
+}
+
+void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
+{
+    obs_data_set_int(settings, "midi_device", ctx->midiEngine.currentDeviceIndex());
+    obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
+    obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
+    obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
+    obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
+    obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
+
+    const auto &map = ctx->lpd8.mapping();
+    for (int i = 0; i < 8; ++i) {
+        std::string idx = std::to_string(i);
+        obs_data_set_int(settings, ("map_pad_note_" + idx).c_str(), map.padNote[i].load(std::memory_order_acquire));
+        obs_data_set_int(settings, ("map_pad_cc_" + idx).c_str(), map.padCc[i].load(std::memory_order_acquire));
+        obs_data_set_int(settings, ("map_knob_cc_" + idx).c_str(), map.knobCc[i].load(std::memory_order_acquire));
+    }
+
+    for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
+        const auto &prog = ctx->lpd8.program(p);
+        std::string pPrefix = "prog" + std::to_string(p) + "_";
+
+        for (int s = 0; s < 4; ++s) {
+            std::string sPrefix = pPrefix + "slot" + std::to_string(s) + "_";
+            obs_data_set_int(settings, (sPrefix + "effect").c_str(), prog.slotEffectId[s].load(std::memory_order_acquire));
+            obs_data_set_bool(settings, (sPrefix + "enabled").c_str(), prog.slotEnabled[s].load(std::memory_order_acquire));
+            for (int k = 0; k < 8; ++k) {
+                obs_data_set_double(settings, (sPrefix + "p" + std::to_string(k)).c_str(),
+                                    prog.slotParams[s][k].load(std::memory_order_acquire));
+            }
+        }
+
+        for (int l = 0; l < 4; ++l) {
+            std::string lPrefix = pPrefix + "lfo" + std::to_string(l) + "_";
+            const auto &lfo = prog.lfos[l];
+            obs_data_set_bool(settings, (lPrefix + "enabled").c_str(), lfo.enabled.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "depth").c_str(), lfo.depth.load(std::memory_order_acquire));
+            obs_data_set_int(settings, (lPrefix + "wave").c_str(), lfo.waveform.load(std::memory_order_acquire));
+            obs_data_set_int(settings, (lPrefix + "div").c_str(), lfo.division.load(std::memory_order_acquire));
+            obs_data_set_int(settings, (lPrefix + "slot").c_str(), lfo.targetSlot.load(std::memory_order_acquire));
+            obs_data_set_int(settings, (lPrefix + "param").c_str(), lfo.targetParam.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "smooth").c_str(), lfo.smoothing.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "phase").c_str(), lfo.phaseOffset.load(std::memory_order_acquire));
+            obs_data_set_double(settings, (lPrefix + "audiomix").c_str(), lfo.audioSyncMix.load(std::memory_order_acquire));
+            obs_data_set_bool(settings, (lPrefix + "bipolar").c_str(), lfo.bipolar.load(std::memory_order_acquire));
+        }
+    }
+}
+
+void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
+{
+    auto &map = ctx->lpd8.mapping();
+    for (int i = 0; i < 8; ++i) {
+        std::string idx = std::to_string(i);
+        if (obs_data_has_user_value(settings, ("map_pad_note_" + idx).c_str()))
+            map.padNote[i].store(static_cast<int>(obs_data_get_int(settings, ("map_pad_note_" + idx).c_str())), std::memory_order_release);
+        if (obs_data_has_user_value(settings, ("map_pad_cc_" + idx).c_str()))
+            map.padCc[i].store(static_cast<int>(obs_data_get_int(settings, ("map_pad_cc_" + idx).c_str())), std::memory_order_release);
+        if (obs_data_has_user_value(settings, ("map_knob_cc_" + idx).c_str()))
+            map.knobCc[i].store(static_cast<int>(obs_data_get_int(settings, ("map_knob_cc_" + idx).c_str())), std::memory_order_release);
+    }
+
+    ctx->lpd8.setActiveProgram(static_cast<int>(obs_data_get_int(settings, "active_program")));
+    ctx->lpd8.setAutoChannelSwitch(obs_data_get_bool(settings, "auto_ch_switch"));
+
+    for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
+        auto &prog = ctx->lpd8.program(p);
+        std::string pPrefix = "prog" + std::to_string(p) + "_";
+
+        for (int s = 0; s < 4; ++s) {
+            std::string sPrefix = pPrefix + "slot" + std::to_string(s) + "_";
+            if (obs_data_has_user_value(settings, (sPrefix + "effect").c_str()))
+                prog.slotEffectId[s].store(static_cast<int>(obs_data_get_int(settings, (sPrefix + "effect").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (sPrefix + "enabled").c_str()))
+                prog.slotEnabled[s].store(obs_data_get_bool(settings, (sPrefix + "enabled").c_str()), std::memory_order_release);
+            for (int k = 0; k < 8; ++k) {
+                std::string key = sPrefix + "p" + std::to_string(k);
+                if (obs_data_has_user_value(settings, key.c_str())) {
+                    prog.slotParams[s][k].store(static_cast<float>(obs_data_get_double(settings, key.c_str())), std::memory_order_release);
+                }
+            }
+        }
+
+        for (int l = 0; l < 4; ++l) {
+            std::string lPrefix = pPrefix + "lfo" + std::to_string(l) + "_";
+            auto &lfo = prog.lfos[l];
+            if (obs_data_has_user_value(settings, (lPrefix + "enabled").c_str()))
+                lfo.enabled.store(obs_data_get_bool(settings, (lPrefix + "enabled").c_str()), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "depth").c_str()))
+                lfo.depth.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "depth").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "wave").c_str()))
+                lfo.waveform.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "wave").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "div").c_str()))
+                lfo.division.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "div").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "slot").c_str()))
+                lfo.targetSlot.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "slot").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "param").c_str()))
+                lfo.targetParam.store(static_cast<int>(obs_data_get_int(settings, (lPrefix + "param").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "smooth").c_str()))
+                lfo.smoothing.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "smooth").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "phase").c_str()))
+                lfo.phaseOffset.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "phase").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "audiomix").c_str()))
+                lfo.audioSyncMix.store(static_cast<float>(obs_data_get_double(settings, (lPrefix + "audiomix").c_str())), std::memory_order_release);
+            if (obs_data_has_user_value(settings, (lPrefix + "bipolar").c_str()))
+                lfo.bipolar.store(obs_data_get_bool(settings, (lPrefix + "bipolar").c_str()), std::memory_order_release);
         }
     }
 }
 
 const char *filterGetName(void *)
 {
-    return "LPD8 Rhythm FX Chain (MIDI Clock + 4 LFO + Audio)";
+    return "OBS LPD8 Rhythm FX";
 }
 
 void filterUpdate(void *data, obs_data_t *settings)
 {
     auto *ctx = static_cast<RhythmFilterContext *>(data);
+    if (!ctx)
+        return;
 
     int midiDev = static_cast<int>(obs_data_get_int(settings, "midi_device"));
     if (midiDev != ctx->midiEngine.currentDeviceIndex()) {
@@ -52,6 +165,11 @@ void filterUpdate(void *data, obs_data_t *settings)
             ctx->midiEngine.openDevice(midiDev);
         else
             ctx->midiEngine.closeDevice();
+    }
+
+    int clockDev = static_cast<int>(obs_data_get_int(settings, "clock_device"));
+    if (clockDev != ctx->midiEngine.currentClockDeviceIndex() || !ctx->initializedFromSettings) {
+        ctx->midiEngine.openClockDevice(clockDev);
     }
 
     ctx->midiEngine.setInternalBpm(obs_data_get_double(settings, "internal_bpm"));
@@ -62,46 +180,12 @@ void filterUpdate(void *data, obs_data_t *settings)
         attachAudioSource(ctx, audioSrc);
     }
 
-    int progIdx = static_cast<int>(obs_data_get_int(settings, "active_program"));
-    ctx->lpd8.setActiveProgram(progIdx);
-    ctx->lpd8.setKnobMode(static_cast<midi::KnobMode>(obs_data_get_int(settings, "knob_mode")));
-
-    midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
-
-    // Update 4 Effect Slots
-    for (int s = 0; s < 4; ++s) {
-        std::string prefix = "slot" + std::to_string(s) + "_";
-        int effId = static_cast<int>(obs_data_get_int(settings, (prefix + "effect").c_str()));
-        bool en = obs_data_get_bool(settings, (prefix + "enabled").c_str());
-        prog.slotEffectId[s].store(effId, std::memory_order_release);
-        prog.slotEnabled[s].store(en, std::memory_order_release);
-
-        for (int p = 0; p < 4; ++p) {
-            std::string pKey = prefix + "p" + std::to_string(p + 1);
-            float val = static_cast<float>(obs_data_get_double(settings, pKey.c_str()));
-            prog.slotParams[s][p].store(val, std::memory_order_release);
-        }
+    if (!ctx->initializedFromSettings) {
+        loadProgramsFromSettings(ctx, settings);
+        ctx->initializedFromSettings = true;
     }
 
-    // Update 4 LFOs
-    for (int l = 0; l < 4; ++l) {
-        std::string prefix = "lfo" + std::to_string(l) + "_";
-        bool en = obs_data_get_bool(settings, (prefix + "enabled").c_str());
-        float depth = static_cast<float>(obs_data_get_double(settings, (prefix + "depth").c_str()));
-        prog.lfoEnabled[l].store(en, std::memory_order_release);
-        prog.lfoDepth[l].store(depth, std::memory_order_release);
-
-        mod::LfoConfig cfg;
-        cfg.waveform = static_cast<mod::LfoWaveform>(obs_data_get_int(settings, (prefix + "wave").c_str()));
-        cfg.division = static_cast<mod::ClockDivision>(obs_data_get_int(settings, (prefix + "div").c_str()));
-        cfg.targetSlot = static_cast<int>(obs_data_get_int(settings, (prefix + "target_slot").c_str()));
-        cfg.targetParam = static_cast<int>(obs_data_get_int(settings, (prefix + "target_param").c_str()));
-        cfg.smoothing = static_cast<float>(obs_data_get_double(settings, (prefix + "smooth").c_str()));
-        cfg.bipolar = obs_data_get_bool(settings, (prefix + "bipolar").c_str());
-        ctx->lfoEngine.setConfig(l, cfg);
-    }
-
-    // Audio Routings
+    // Global Audio Routings
     for (int r = 0; r < 2; ++r) {
         std::string prefix = "audio_mod" + std::to_string(r) + "_";
         ctx->audioRoutings[r].source = static_cast<mod::AudioModSource>(obs_data_get_int(settings, (prefix + "src").c_str()));
@@ -109,6 +193,14 @@ void filterUpdate(void *data, obs_data_t *settings)
         ctx->audioRoutings[r].targetSlot = static_cast<int>(obs_data_get_int(settings, (prefix + "slot").c_str()));
         ctx->audioRoutings[r].targetParam = static_cast<int>(obs_data_get_int(settings, (prefix + "param").c_str()));
     }
+}
+
+void filterSave(void *data, obs_data_t *settings)
+{
+    auto *ctx = static_cast<RhythmFilterContext *>(data);
+    if (!ctx)
+        return;
+    saveProgramToSettings(ctx, settings);
 }
 
 void *filterCreate(obs_data_t *settings, obs_source_t *source)
@@ -130,6 +222,7 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
         ctx->paramP2        = gs_effect_get_param_by_name(ctx->effect, "p2");
         ctx->paramP3        = gs_effect_get_param_by_name(ctx->effect, "p3");
         ctx->paramP4        = gs_effect_get_param_by_name(ctx->effect, "p4");
+        ctx->paramWetDry    = gs_effect_get_param_by_name(ctx->effect, "wet_dry");
         ctx->paramTime      = gs_effect_get_param_by_name(ctx->effect, "time_sec");
         ctx->paramBeatPhase = gs_effect_get_param_by_name(ctx->effect, "beat_phase");
         ctx->paramAudioBass = gs_effect_get_param_by_name(ctx->effect, "audio_bass");
@@ -156,6 +249,7 @@ void filterDestroy(void *data)
     RhythmFilterContext *expected = ctx;
     g_activeFilterContext.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
 
+    ctx->midiEngine.closeClockDevices();
     ctx->midiEngine.closeDevice();
     attachAudioSource(ctx, "");
 
@@ -176,41 +270,74 @@ void filterTick(void *data, float seconds)
     auto *ctx = static_cast<RhythmFilterContext *>(data);
     ctx->totalTimeSec += seconds;
 
+    ctx->lpd8.updateHoldTimers();
     ctx->midiEngine.updateFallbackClock(seconds);
     ctx->audioEngine.updateTick(seconds);
+
+    const midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
+
+    // Sync active program's LFO configs to LfoEngine
+    for (int l = 0; l < 4; ++l) {
+        const auto &lfo = prog.lfos[l];
+        mod::LfoConfig cfg;
+        cfg.waveform = static_cast<mod::LfoWaveform>(lfo.waveform.load(std::memory_order_acquire));
+        cfg.division = static_cast<mod::ClockDivision>(lfo.division.load(std::memory_order_acquire));
+        cfg.phaseOffset = lfo.phaseOffset.load(std::memory_order_acquire);
+        cfg.smoothing = lfo.smoothing.load(std::memory_order_acquire);
+        cfg.targetSlot = lfo.targetSlot.load(std::memory_order_acquire);
+        cfg.targetParam = lfo.targetParam.load(std::memory_order_acquire);
+        cfg.bipolar = lfo.bipolar.load(std::memory_order_acquire);
+        ctx->lfoEngine.setConfig(l, cfg);
+    }
 
     double beatPos = ctx->midiEngine.getBeatPosition();
     ctx->lfoEngine.update(beatPos, seconds);
 
-    const midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
+    // Start with base knob values [slot][p1..p4] + per-slot Audio mod (K6..K8)
+    float audioBeat = ctx->audioEngine.getBeatPulse();
+    float audioBass = ctx->audioEngine.getBass();
+    float audioHigh = ctx->audioEngine.getHigh();
 
-    // Start with base knob values [slot][p1..p4]
     for (int s = 0; s < 4; ++s) {
         for (int p = 0; p < 4; ++p) {
             ctx->evaluatedParams[s][p] = prog.slotParams[s][p].load(std::memory_order_acquire);
         }
+        float beatAmt = (prog.slotParams[s][5].load(std::memory_order_acquire) - 0.5f) * 2.0f;
+        float bassAmt = (prog.slotParams[s][6].load(std::memory_order_acquire) - 0.5f) * 2.0f;
+        float highAmt = (prog.slotParams[s][7].load(std::memory_order_acquire) - 0.5f) * 2.0f;
+        ctx->evaluatedParams[s][0] += audioBeat * beatAmt + audioBass * bassAmt;
+        ctx->evaluatedParams[s][1] += audioHigh * highAmt;
     }
 
     // Apply 4 LFO modulations
+    float audioRhythmGate = std::clamp(audioBeat * 1.2f + audioBass * 0.8f, 0.0f, 1.5f);
     for (int l = 0; l < 4; ++l) {
-        if (!prog.lfoEnabled[l].load(std::memory_order_acquire))
+        const auto &lfo = prog.lfos[l];
+        bool enabled = lfo.enabled.load(std::memory_order_acquire);
+        float depth = lfo.depth.load(std::memory_order_acquire);
+        float rawLfo = ctx->lfoEngine.getValue(l);
+        float audioMix = lfo.audioSyncMix.load(std::memory_order_acquire);
+        float gate = (1.0f - audioMix) + audioMix * audioRhythmGate;
+        float finalLfo = enabled ? (rawLfo * depth * gate) : 0.0f;
+        ctx->evaluatedLfoValues[l].store(finalLfo, std::memory_order_release);
+
+        if (!enabled)
             continue;
-        float depth = prog.lfoDepth[l].load(std::memory_order_acquire);
-        const mod::LfoConfig &cfg = ctx->lfoEngine.config(l);
-        int s = cfg.targetSlot & 3;
-        int p = cfg.targetParam & 3;
-        ctx->evaluatedParams[s][p] += ctx->lfoEngine.getValue(l) * depth;
+
+        int s = lfo.targetSlot.load(std::memory_order_acquire) & 3;
+        int p = lfo.targetParam.load(std::memory_order_acquire) & 3;
+        ctx->evaluatedParams[s][p] += finalLfo;
     }
 
-    // Apply Audio-Reactive modulations
+    // Apply Global Audio-Reactive modulations
     for (int r = 0; r < 2; ++r) {
         const mod::AudioRouting &route = ctx->audioRoutings[r];
         float modSignal = 0.0f;
         switch (route.source) {
-        case mod::AudioModSource::Bass:      modSignal = ctx->audioEngine.getBass(); break;
+        case mod::AudioModSource::Bass:      modSignal = audioBass; break;
         case mod::AudioModSource::Mid:       modSignal = ctx->audioEngine.getMid(); break;
-        case mod::AudioModSource::High:      modSignal = ctx->audioEngine.getHigh(); break;
-        case mod::AudioModSource::BeatPulse: modSignal = ctx->audioEngine.getBeatPulse(); break;
+        case mod::AudioModSource::High:      modSignal = audioHigh; break;
+        case mod::AudioModSource::BeatPulse: modSignal = audioBeat; break;
         default: break;
         }
         if (route.source != mod::AudioModSource::None) {
@@ -248,7 +375,6 @@ void filterRender(void *data, gs_effect_t *)
 
     const midi::ProgramState &prog = ctx->lpd8.program(ctx->lpd8.getActiveProgram());
 
-    // Collect enabled effect slots
     int activeSlots[4];
     int activeCount = 0;
     for (int s = 0; s < 4; ++s) {
@@ -262,7 +388,6 @@ void filterRender(void *data, gs_effect_t *)
         return;
     }
 
-    // Render source into texRenderA first
     gs_texrender_reset(ctx->texRenderA);
     if (!gs_texrender_begin(ctx->texRenderA, width, height)) {
         obs_source_skip_video_filter(ctx->source);
@@ -293,18 +418,20 @@ void filterRender(void *data, gs_effect_t *)
             gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
         }
 
-        gs_effect_set_texture(ctx->paramImage, currentTex);
-        gs_effect_set_int(ctx->paramEffectId, prog.slotEffectId[slotIdx].load(std::memory_order_acquire));
-        gs_effect_set_float(ctx->paramP1, ctx->evaluatedParams[slotIdx][0]);
-        gs_effect_set_float(ctx->paramP2, ctx->evaluatedParams[slotIdx][1]);
-        gs_effect_set_float(ctx->paramP3, ctx->evaluatedParams[slotIdx][2]);
-        gs_effect_set_float(ctx->paramP4, ctx->evaluatedParams[slotIdx][3]);
-        gs_effect_set_float(ctx->paramTime, ctx->totalTimeSec);
-        gs_effect_set_float(ctx->paramBeatPhase, beatPhase);
-        gs_effect_set_float(ctx->paramAudioBass, ctx->audioEngine.getBass());
-        gs_effect_set_float(ctx->paramAudioMid, ctx->audioEngine.getMid());
-        gs_effect_set_float(ctx->paramAudioHigh, ctx->audioEngine.getHigh());
-        gs_effect_set_vec2(ctx->paramTexelSize, &texelSize);
+        float wetDry = prog.slotParams[slotIdx][4].load(std::memory_order_acquire);
+        if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, currentTex);
+        if (ctx->paramEffectId) gs_effect_set_int(ctx->paramEffectId, prog.slotEffectId[slotIdx].load(std::memory_order_acquire));
+        if (ctx->paramP1) gs_effect_set_float(ctx->paramP1, ctx->evaluatedParams[slotIdx][0]);
+        if (ctx->paramP2) gs_effect_set_float(ctx->paramP2, ctx->evaluatedParams[slotIdx][1]);
+        if (ctx->paramP3) gs_effect_set_float(ctx->paramP3, ctx->evaluatedParams[slotIdx][2]);
+        if (ctx->paramP4) gs_effect_set_float(ctx->paramP4, ctx->evaluatedParams[slotIdx][3]);
+        if (ctx->paramWetDry) gs_effect_set_float(ctx->paramWetDry, wetDry);
+        if (ctx->paramTime) gs_effect_set_float(ctx->paramTime, ctx->totalTimeSec);
+        if (ctx->paramBeatPhase) gs_effect_set_float(ctx->paramBeatPhase, beatPhase);
+        if (ctx->paramAudioBass) gs_effect_set_float(ctx->paramAudioBass, ctx->audioEngine.getBass());
+        if (ctx->paramAudioMid) gs_effect_set_float(ctx->paramAudioMid, ctx->audioEngine.getMid());
+        if (ctx->paramAudioHigh) gs_effect_set_float(ctx->paramAudioHigh, ctx->audioEngine.getHigh());
+        if (ctx->paramTexelSize) gs_effect_set_vec2(ctx->paramTexelSize, &texelSize);
 
         while (gs_effect_loop(ctx->effect, "Draw")) {
             gs_draw_sprite(currentTex, 0, width, height);
@@ -342,9 +469,8 @@ obs_properties_t *filterGetProperties(void *)
 {
     obs_properties_t *props = obs_properties_create();
 
-    // 1. MIDI & Clock Section
     obs_property_t *midiList = obs_properties_add_list(
-        props, "midi_device", "MIDI Eszköz (Akai LPD8 mk2 / Clock)",
+        props, "midi_device", "Kontroller MIDI Eszköz (Akai LPD8 mk2)",
         OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
     obs_property_list_add_int(midiList, "-- Nincs kiválasztva --", -1);
     auto devs = midi::MidiEngine::enumerateInputDevices();
@@ -352,25 +478,18 @@ obs_properties_t *filterGetProperties(void *)
         obs_property_list_add_int(midiList, devs[i].c_str(), static_cast<long long>(i));
     }
 
+    obs_property_t *clockList = obs_properties_add_list(
+        props, "clock_device", "MIDI Clock Forrás",
+        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+    obs_property_list_add_int(clockList, "Bármely elérhető port (Auto)", midi::MidiEngine::kClockAllPorts);
+    obs_property_list_add_int(clockList, "Csak a kontroller port", midi::MidiEngine::kClockDisabled);
+    for (size_t i = 0; i < devs.size(); ++i) {
+        obs_property_list_add_int(clockList, devs[i].c_str(), static_cast<long long>(i));
+    }
+
     obs_properties_add_float_slider(props, "internal_bpm", "Belső Fallback BPM", 40.0, 240.0, 0.5);
     obs_properties_add_button(props, "tap_tempo", "Tap Tempo", onTapTempoClicked);
 
-    // 2. LPD8 Program & Knob Mode
-    obs_property_t *progList = obs_properties_add_list(
-        props, "active_program", "Aktív LPD8 Program (PROG 1–4)",
-        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-    obs_property_list_add_int(progList, "PROG 1 (Ch 1)", 0);
-    obs_property_list_add_int(progList, "PROG 2 (Ch 2)", 1);
-    obs_property_list_add_int(progList, "PROG 3 (Ch 3)", 2);
-    obs_property_list_add_int(progList, "PROG 4 (Ch 4)", 3);
-
-    obs_property_t *knobModeList = obs_properties_add_list(
-        props, "knob_mode", "K5–K8 Potméter Mód",
-        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-    obs_property_list_add_int(knobModeList, "Live Chain (K5..K8 = Slot 1..4 Fő Paraméter P1)", 0);
-    obs_property_list_add_int(knobModeList, "Slot Focus (K5..K8 = Kijelölt Effekt P1..P4)", 1);
-
-    // 3. Audio Reactive Section
     obs_property_t *audioList = obs_properties_add_list(
         props, "audio_source", "Audio Forrás (Zene Ritmuskövetés)",
         OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
@@ -380,7 +499,7 @@ obs_properties_t *filterGetProperties(void *)
 
     for (int r = 0; r < 2; ++r) {
         std::string prefix = "audio_mod" + std::to_string(r) + "_";
-        std::string label = "Audio Mod " + std::to_string(r + 1);
+        std::string label = "Globális Audio Mod " + std::to_string(r + 1);
         obs_property_t *srcList = obs_properties_add_list(
             props, (prefix + "src").c_str(), (label + " Sáv").c_str(),
             OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
@@ -395,95 +514,17 @@ obs_properties_t *filterGetProperties(void *)
         obs_properties_add_int_slider(props, (prefix + "param").c_str(), (label + " Cél Param (0–3)").c_str(), 0, 3, 1);
     }
 
-    // 4. 4 Effect Slots (PAD 1..4)
-    const auto &effects = EffectRegistry::allEffects();
-    for (int s = 0; s < 4; ++s) {
-        std::string prefix = "slot" + std::to_string(s) + "_";
-        std::string slotLabel = "Effekt Slot " + std::to_string(s + 1) + " [PAD " + std::to_string(s + 1) + "]";
-        obs_properties_add_bool(props, (prefix + "enabled").c_str(), (slotLabel + " Bekapcsolva").c_str());
-
-        obs_property_t *effList = obs_properties_add_list(
-            props, (prefix + "effect").c_str(), (slotLabel + " Típus").c_str(),
-            OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-        for (const auto &e : effects) {
-            obs_property_list_add_int(effList, e.displayName, e.id);
-        }
-
-        for (int p = 0; p < 4; ++p) {
-            std::string pKey = prefix + "p" + std::to_string(p + 1);
-            std::string pLabel = slotLabel + " - P" + std::to_string(p + 1);
-            obs_properties_add_float_slider(props, pKey.c_str(), pLabel.c_str(), 0.0, 1.0, 0.01);
-        }
-    }
-
-    // 5. 4 LFOs (PAD 5..8 & K1..K4)
-    for (int l = 0; l < 4; ++l) {
-        std::string prefix = "lfo" + std::to_string(l) + "_";
-        std::string lfoLabel = "LFO " + std::to_string(l + 1) + " [PAD " + std::to_string(l + 5) + " / K" + std::to_string(l + 1) + "]";
-        obs_properties_add_bool(props, (prefix + "enabled").c_str(), (lfoLabel + " Bekapcsolva").c_str());
-        obs_properties_add_float_slider(props, (prefix + "depth").c_str(), (lfoLabel + " Intenzitás (Depth)").c_str(), 0.0, 1.0, 0.01);
-
-        obs_property_t *waveList = obs_properties_add_list(
-            props, (prefix + "wave").c_str(), (lfoLabel + " Hullámforma").c_str(),
-            OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-        obs_property_list_add_int(waveList, "Sine", 0);
-        obs_property_list_add_int(waveList, "Triangle", 1);
-        obs_property_list_add_int(waveList, "Saw Up", 2);
-        obs_property_list_add_int(waveList, "Saw Down", 3);
-        obs_property_list_add_int(waveList, "Square", 4);
-        obs_property_list_add_int(waveList, "Random S&H", 5);
-
-        obs_property_t *divList = obs_properties_add_list(
-            props, (prefix + "div").c_str(), (lfoLabel + " MIDI Clock Osztás").c_str(),
-            OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-        obs_property_list_add_int(divList, "1/1 (1 Ütem)", 0);
-        obs_property_list_add_int(divList, "1/2", 1);
-        obs_property_list_add_int(divList, "1/4 (Negyed / Beat)", 2);
-        obs_property_list_add_int(divList, "1/8", 3);
-        obs_property_list_add_int(divList, "1/16", 4);
-        obs_property_list_add_int(divList, "1/32", 5);
-        obs_property_list_add_int(divList, "1/4T (Triola)", 6);
-        obs_property_list_add_int(divList, "1/8D (Pontozott)", 7);
-
-        obs_properties_add_int_slider(props, (prefix + "target_slot").c_str(), (lfoLabel + " Cél Effekt Slot (0–3)").c_str(), 0, 3, 1);
-        obs_properties_add_int_slider(props, (prefix + "target_param").c_str(), (lfoLabel + " Cél Paraméter P1–P4 (0–3)").c_str(), 0, 3, 1);
-        obs_properties_add_float_slider(props, (prefix + "smooth").c_str(), (lfoLabel + " Simítás").c_str(), 0.0, 0.95, 0.01);
-        obs_properties_add_bool(props, (prefix + "bipolar").c_str(), (lfoLabel + " Bipoláris (-1..+1)").c_str());
-    }
-
     return props;
 }
 
 void filterDefaults(obs_data_t *settings)
 {
     obs_data_set_default_int(settings, "midi_device", -1);
+    obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "knob_mode", 0);
+    obs_data_set_default_bool(settings, "auto_ch_switch", false);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
-
-    const int defaultEffects[4] = {0, 1, 2, 9};
-    for (int s = 0; s < 4; ++s) {
-        std::string prefix = "slot" + std::to_string(s) + "_";
-        obs_data_set_default_bool(settings, (prefix + "enabled").c_str(), s == 0);
-        obs_data_set_default_int(settings, (prefix + "effect").c_str(), defaultEffects[s]);
-        const auto &desc = EffectRegistry::getEffect(defaultEffects[s]);
-        for (int p = 0; p < 4; ++p) {
-            obs_data_set_default_double(settings, (prefix + "p" + std::to_string(p + 1)).c_str(), desc.defaultParams[p]);
-        }
-    }
-
-    for (int l = 0; l < 4; ++l) {
-        std::string prefix = "lfo" + std::to_string(l) + "_";
-        obs_data_set_default_bool(settings, (prefix + "enabled").c_str(), l == 0);
-        obs_data_set_default_double(settings, (prefix + "depth").c_str(), 0.4);
-        obs_data_set_default_int(settings, (prefix + "wave").c_str(), 0);
-        obs_data_set_default_int(settings, (prefix + "div").c_str(), 2);
-        obs_data_set_default_int(settings, (prefix + "target_slot").c_str(), l);
-        obs_data_set_default_int(settings, (prefix + "target_param").c_str(), 0);
-        obs_data_set_default_double(settings, (prefix + "smooth").c_str(), 0.05);
-        obs_data_set_default_bool(settings, (prefix + "bipolar").c_str(), true);
-    }
 }
 
 } // namespace
@@ -491,6 +532,52 @@ void filterDefaults(obs_data_t *settings)
 RhythmFilterContext *getActiveFilterContext()
 {
     return g_activeFilterContext.load(std::memory_order_acquire);
+}
+
+void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex)
+{
+    if (!ctx)
+        return;
+    if (deviceIndex >= 0)
+        ctx->midiEngine.openDevice(deviceIndex);
+    else
+        ctx->midiEngine.closeDevice();
+
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_int(settings, "midi_device", deviceIndex);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex)
+{
+    if (!ctx)
+        return;
+    ctx->midiEngine.openClockDevice(clockDeviceIndex);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_int(settings, "clock_device", clockDeviceIndex);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName)
+{
+    if (!ctx)
+        return;
+    attachAudioSource(ctx, sourceName);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_string(settings, "audio_source", sourceName ? sourceName : "");
+            obs_data_release(settings);
+        }
+    }
 }
 
 void registerRhythmFilter()
@@ -503,6 +590,7 @@ void registerRhythmFilter()
     info.create         = filterCreate;
     info.destroy        = filterDestroy;
     info.update         = filterUpdate;
+    info.save           = filterSave;
     info.get_properties = filterGetProperties;
     info.get_defaults   = filterDefaults;
     info.video_tick     = filterTick;

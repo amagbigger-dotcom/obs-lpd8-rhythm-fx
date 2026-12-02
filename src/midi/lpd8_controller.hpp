@@ -7,18 +7,43 @@
 
 namespace obs_rhythm_fx::midi {
 
-enum class KnobMode : int {
-    LiveChain = 0, // K5..K8 control Slot 1..4 main parameter (P1)
-    SlotFocus = 1  // K5..K8 control selected Slot's P1, P2, P3, P4
+enum class FocusTarget : int {
+    Overview = 0, // K1..K4 = LFO 1..4 Depth, K5..K8 = Slot 1..4 P1
+    Slot1 = 1,
+    Slot2 = 2,
+    Slot3 = 3,
+    Slot4 = 4,
+    Lfo1 = 5,
+    Lfo2 = 6,
+    Lfo3 = 7,
+    Lfo4 = 8
+};
+
+struct LfoProgramState {
+    std::atomic<bool> enabled{false};
+    std::atomic<float> depth{0.40f};        // K1
+    std::atomic<int> waveform{0};           // K2 (0..5)
+    std::atomic<int> division{2};           // K3 (0..7)
+    std::atomic<int> targetSlot{0};         // K4 (0..3)
+    std::atomic<int> targetParam{0};        // K5 (0..3)
+    std::atomic<float> smoothing{0.05f};    // K6 (0..0.95)
+    std::atomic<float> phaseOffset{0.0f};   // K7 (0..1)
+    std::atomic<float> audioSyncMix{0.0f};  // K8 (0..1: 0=clock only, 1=audio rhythm gated)
+    std::atomic<bool> bipolar{true};
 };
 
 struct ProgramState {
     std::array<std::atomic<int>, 4> slotEffectId;
     std::array<std::atomic<bool>, 4> slotEnabled;
-    std::array<std::array<std::atomic<float>, 4>, 4> slotParams; // [slot][p1..p4]
+    // [slot][0..3 = P1..P4, 4 = Wet/Dry Mix, 5 = Audio Beat->P1, 6 = Audio Bass->P1, 7 = Audio High->P2]
+    std::array<std::array<std::atomic<float>, 8>, 4> slotParams;
+    std::array<LfoProgramState, 4> lfos;
+};
 
-    std::array<std::atomic<bool>, 4> lfoEnabled;
-    std::array<std::atomic<float>, 4> lfoDepth; // Controlled by K1..K4
+struct MidiMapping {
+    std::array<std::atomic<int>, 8> padNote;
+    std::array<std::atomic<int>, 8> padCc;
+    std::array<std::atomic<int>, 8> knobCc;
 };
 
 class Lpd8Controller {
@@ -26,28 +51,57 @@ public:
     static constexpr int kNumPrograms = 4;
     static constexpr int kNumSlots = 4;
     static constexpr int kNumLfos = 4;
+    static constexpr double kLongPressSec = 0.35;
 
     Lpd8Controller();
 
     void processMidiMessage(const MidiMessage &msg);
+    void updateHoldTimers();
 
     int getActiveProgram() const { return m_activeProgram.load(std::memory_order_acquire); }
     void setActiveProgram(int progIndex);
 
-    KnobMode getKnobMode() const { return static_cast<KnobMode>(m_knobMode.load(std::memory_order_acquire)); }
-    void setKnobMode(KnobMode mode) { m_knobMode.store(static_cast<int>(mode), std::memory_order_release); }
+    FocusTarget getFocusTarget() const { return static_cast<FocusTarget>(m_focusTarget.load(std::memory_order_acquire)); }
+    void setFocusTarget(FocusTarget target);
 
-    int getFocusedSlot() const { return m_focusedSlot.load(std::memory_order_acquire); }
-    void setFocusedSlot(int slot) { m_focusedSlot.store(slot & 3, std::memory_order_release); }
+    bool isAutoChannelSwitch() const { return m_autoChannelSwitch.load(std::memory_order_acquire); }
+    void setAutoChannelSwitch(bool en) { m_autoChannelSwitch.store(en, std::memory_order_release); }
+
+    bool isPadHeld(int padIdx) const { return m_padHeld[padIdx & 7].load(std::memory_order_acquire); }
+
+    // Helper to read/write knob 0..7 in current FocusTarget
+    float getFocusedKnobValue(int knobIdx) const;
+    void setFocusedKnobValue(int knobIdx, float normVal);
+
+    // MIDI Learn
+    void learnPad(int padIdx, const MidiMessage &msg);
+    void learnKnob(int knobIdx, const MidiMessage &msg);
+    MidiMapping &mapping() { return m_mapping; }
+    const MidiMapping &mapping() const { return m_mapping; }
 
     ProgramState &program(int idx) { return m_programs[idx & 3]; }
     const ProgramState &program(int idx) const { return m_programs[idx & 3]; }
 
 private:
+    void handlePadPress(int padIdx);
+    void handlePadRelease(int padIdx);
+    void handleKnobTurn(int knobIdx, float normVal);
+    int findPadByNote(int note) const;
+    int findPadByCc(int cc) const;
+    int findKnobByCc(int cc) const;
+
     std::array<ProgramState, kNumPrograms> m_programs;
+    MidiMapping m_mapping;
     std::atomic<int> m_activeProgram{0};
-    std::atomic<int> m_knobMode{static_cast<int>(KnobMode::LiveChain)};
-    std::atomic<int> m_focusedSlot{0};
+    std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Overview)};
+    std::atomic<bool> m_autoChannelSwitch{false};
+
+    std::array<std::atomic<bool>, 8> m_padHeld{};
+    std::array<std::atomic<bool>, 8> m_padLongFired{};
+    std::array<std::atomic<int64_t>, 8> m_padPressQpc{};
+#ifdef _WIN32
+    LARGE_INTEGER m_qpcFreq{};
+#endif
 };
 
 } // namespace obs_rhythm_fx::midi

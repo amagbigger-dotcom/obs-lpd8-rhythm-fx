@@ -6,3 +6,9 @@
 - Kialakítva az Akai LPD8 mk2 vezérlési mátrix (4 Program × 8 Pad × 8 Potméter).
 - Implementálva a 4 LFO és a 3-sávos Audio Beat/Envelope modulációs motor.
 - Elkészült a 16 GPU shader effekt (`Kaleidoscope`, `Fisheye`, `RGB Grid & Channel`, `Wave Warp`, `Pixelate`, `RGB Split`, `Slice Glitch`, `Swirl`, `Quad Mirror`, `Beat Zoom & Shake`, `CRT/VHS`, `Tunnel`, `Hue/Solarize`, `Halftone`, `Edge Glow`, `Strobe/Shutter`).
+
+## [v0.2.0-alpha] — 2026-12-02 — Akai LPD8 mk2 Qt Dock & Multi-Port MIDI Clock
+- Átépített `MidiEngine`: külön Kontroller port és univerzális/dedikált MIDI Clock figyelés (összes elérhető MIDI porton figyeli a `0xF8` órajelet).
+- `Lpd8Controller`: programonként független 4 effekt slot + 4 LFO, javított programváltás, rövid vs. hosszú Pad-nyomás (`>= 350 ms` hold átváltja mind a 8 potmétert az adott LFO-ra vagy Effektre), MIDI Learn.
+- `RhythmFilter`: `wet_dry` shader keverés, LFO `audioSyncMix` és effekt-szintű audio modulációk, `obs_data_t` állapotmentés (`filterSave`).
+- Teljes Akai LPD8 mk2 Qt Dock (`src/ui/lpd8_dock.*`) élő LFO/Audio szintmérőkkel, effekt-választó legördülőkkel és dinamikus `K1–K8` potméter-feliratokkal.
