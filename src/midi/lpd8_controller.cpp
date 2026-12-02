@@ -78,11 +78,13 @@ Lpd8Controller::Lpd8Controller()
 void Lpd8Controller::setActiveProgram(int progIndex)
 {
     m_activeProgram.store(std::clamp(progIndex, 0, kNumPrograms - 1), std::memory_order_release);
+    markLedsDirty();
 }
 
 void Lpd8Controller::setFocusTarget(FocusTarget target)
 {
     m_focusTarget.store(static_cast<int>(target), std::memory_order_release);
+    markLedsDirty();
 }
 
 int Lpd8Controller::findPadByNote(int note) const
@@ -161,6 +163,7 @@ void Lpd8Controller::handlePadSync(int padIdx, bool isOn)
     } else {
         prog.lfos[padIdx - 4].enabled.store(isOn, std::memory_order_release);
     }
+    markLedsDirty();
 }
 
 void Lpd8Controller::handlePadPress(int padIdx)
@@ -196,6 +199,8 @@ void Lpd8Controller::handlePadRelease(int padIdx)
             prog.lfos[lfoIdx].enabled.store(!cur, std::memory_order_release);
         }
     }
+    // Always re-sync LEDs on pad release because Momentary LPD8 firmware turns LED off on finger-up
+    markLedsDirty();
 }
 
 void Lpd8Controller::updateHoldTimers()
@@ -308,7 +313,10 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
         (msgType == 0x90 || msgType == 0x80 || msgType == 0xB0)) {
         for (int i = 0; i < kNumPrograms; ++i) {
             if (m_mapping.progChannel[i].load(std::memory_order_acquire) == static_cast<int>(channel)) {
-                m_activeProgram.store(i, std::memory_order_release);
+                int prev = m_activeProgram.exchange(i, std::memory_order_acq_rel);
+                if (prev != i) {
+                    markLedsDirty();
+                }
                 break;
             }
         }

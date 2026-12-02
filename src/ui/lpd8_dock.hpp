@@ -81,7 +81,6 @@ private slots:
     void onBipolarToggled(bool checked);
     void onAutoChannelToggled(bool checked);
     void onPadSyncToggled(bool checked);
-    void onCcFocusToggled(bool checked);
     void onMidiDeviceChanged(int comboIndex);
     void onClockDeviceChanged(int comboIndex);
     void onAudioSourceChanged(int comboIndex);
@@ -111,7 +110,6 @@ private:
     QPushButton *m_overviewBtn = nullptr;
     QPushButton *m_autoChBtn = nullptr;
     QPushButton *m_padSyncBtn = nullptr;
-    QPushButton *m_ccFocusBtn = nullptr;
     QPushButton *m_bipolarBtn = nullptr;
     QLabel *m_focusBanner = nullptr;
 
@@ -142,6 +140,8 @@ private:
 
     void *m_lastFilterCtx = nullptr;
     bool m_autoConnectTried = false;
+    uint64_t m_prevLedDirtyCounter = 0;
+    int m_ledReassertTicks = 0;
 
     std::array<QString, 8> m_prevPadText{};
     std::array<QString, 8> m_prevPadStyle{};

@@ -81,6 +81,8 @@ public:
     void setCcFocusMode(bool en) { m_ccFocusMode.store(en, std::memory_order_release); }
 
     bool isPadHeld(int padIdx) const { return m_padHeld[padIdx & 7].load(std::memory_order_acquire); }
+    uint64_t ledDirtyCounter() const { return m_ledDirtyCounter.load(std::memory_order_acquire); }
+    void markLedsDirty() { m_ledDirtyCounter.fetch_add(1, std::memory_order_acq_rel); }
 
     // Helper to read/write knob 0..7 in current FocusTarget
     float getFocusedKnobValue(int knobIdx) const;
@@ -110,8 +112,9 @@ private:
     std::atomic<int> m_activeProgram{0};
     std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
     std::atomic<bool> m_autoChannelSwitch{true};
-    std::atomic<bool> m_padSyncMode{true};
-    std::atomic<bool> m_ccFocusMode{true};
+    std::atomic<bool> m_padSyncMode{false};
+    std::atomic<bool> m_ccFocusMode{false};
+    std::atomic<uint64_t> m_ledDirtyCounter{1};
 
     std::array<std::atomic<bool>, 8> m_padHeld{};
     std::array<std::atomic<bool>, 8> m_padLongFired{};

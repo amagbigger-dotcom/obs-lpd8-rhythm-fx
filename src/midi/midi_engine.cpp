@@ -56,6 +56,45 @@ int MidiEngine::findLpd8DeviceIndex()
     return -1;
 }
 
+std::vector<std::string> MidiEngine::enumerateOutputDevices()
+{
+    std::vector<std::string> devices;
+#ifdef _WIN32
+    UINT numDevs = midiOutGetNumDevs();
+    for (UINT i = 0; i < numDevs; ++i) {
+        MIDIOUTCAPSA caps{};
+        if (midiOutGetDevCapsA(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            devices.emplace_back(caps.szPname);
+        }
+    }
+#endif
+    return devices;
+}
+
+int MidiEngine::findLpd8OutDeviceIndex()
+{
+    auto devices = enumerateOutputDevices();
+    auto toLower = [](std::string s) {
+        for (char &c : s) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+        return s;
+    };
+
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLower(devices[i]).find("lpd8") != std::string::npos) {
+            return static_cast<int>(i);
+        }
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLower(devices[i]).find("akai") != std::string::npos) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 bool MidiEngine::openDevice(int deviceIndex)
 {
     int savedClock = m_clockDeviceIndex;
@@ -73,6 +112,19 @@ bool MidiEngine::openDevice(int deviceIndex)
                 m_deviceIndex = deviceIndex;
                 m_isOpen.store(true, std::memory_order_release);
                 midiInStart(m_hControllerIn);
+
+                // Also open matching LPD8 MIDI Out for bidirectional RGB LED feedback
+                int outIdx = findLpd8OutDeviceIndex();
+                if (outIdx >= 0) {
+                    std::lock_guard<std::mutex> lock(m_midiOutMutex);
+                    if (midiOutOpen(&m_hControllerOut, static_cast<UINT>(outIdx), 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
+                        m_outDeviceIndex = outIdx;
+                        m_hasSentLeds = false;
+                    } else {
+                        m_hControllerOut = nullptr;
+                        m_outDeviceIndex = -1;
+                    }
+                }
             } else {
                 m_hControllerIn = nullptr;
             }
@@ -87,6 +139,18 @@ bool MidiEngine::openDevice(int deviceIndex)
 void MidiEngine::closeDevice()
 {
 #ifdef _WIN32
+    {
+        std::array<PadRgb, 8> allOff{};
+        if (m_hControllerOut != nullptr) {
+            sendPadLeds(allOff, true);
+            std::lock_guard<std::mutex> lock(m_midiOutMutex);
+            midiOutReset(m_hControllerOut);
+            midiOutClose(m_hControllerOut);
+            m_hControllerOut = nullptr;
+        }
+        m_outDeviceIndex = -1;
+        m_hasSentLeds = false;
+    }
     if (m_hControllerIn != nullptr) {
         m_isOpen.store(false, std::memory_order_release);
         midiInStop(m_hControllerIn);
@@ -96,6 +160,55 @@ void MidiEngine::closeDevice()
     }
 #endif
     m_deviceIndex = -1;
+}
+
+void MidiEngine::sendPadLeds(const std::array<PadRgb, 8> &leds, bool force)
+{
+#ifdef _WIN32
+    std::lock_guard<std::mutex> lock(m_midiOutMutex);
+    if (m_hControllerOut == nullptr)
+        return;
+    if (!force && m_hasSentLeds && leds == m_lastSentLeds)
+        return;
+
+    std::array<uint8_t, 56> sysex{};
+    sysex[0] = 0xF0;
+    sysex[1] = 0x47;
+    sysex[2] = 0x7F;
+    sysex[3] = 0x4C;
+    sysex[4] = 0x06;
+    sysex[5] = 0x00;
+    sysex[6] = 0x30;
+    for (int i = 0; i < 8; ++i) {
+        int base = 7 + i * 6;
+        sysex[base + 0] = 0x00;
+        sysex[base + 1] = std::min<uint8_t>(leds[i].r, 127);
+        sysex[base + 2] = 0x00;
+        sysex[base + 3] = std::min<uint8_t>(leds[i].g, 127);
+        sysex[base + 4] = 0x00;
+        sysex[base + 5] = std::min<uint8_t>(leds[i].b, 127);
+    }
+    sysex[55] = 0xF7;
+
+    MIDIHDR hdr{};
+    hdr.lpData = reinterpret_cast<LPSTR>(sysex.data());
+    hdr.dwBufferLength = static_cast<DWORD>(sysex.size());
+    hdr.dwBytesRecorded = static_cast<DWORD>(sysex.size());
+    if (midiOutPrepareHeader(m_hControllerOut, &hdr, sizeof(hdr)) == MMSYSERR_NOERROR) {
+        midiOutLongMsg(m_hControllerOut, &hdr, sizeof(hdr));
+        for (int tries = 0; tries < 10; ++tries) {
+            if (midiOutUnprepareHeader(m_hControllerOut, &hdr, sizeof(hdr)) != MIDIERR_STILLPLAYING)
+                break;
+            Sleep(1);
+        }
+    }
+
+    m_lastSentLeds = leds;
+    m_hasSentLeds = true;
+#else
+    (void)leds;
+    (void)force;
+#endif
 }
 
 void MidiEngine::openClockDevice(int clockDeviceIndex)

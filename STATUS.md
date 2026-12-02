@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.6-alpha` (`PROG CHNG + PAD 1–4` → Program 1–4 váltás visszaállítva, `CC + PAD 1–8` → nem-kapcsoló potméter fókusz `CC: FÓKUSZ`)
+- **Verzió:** `v0.4.0-alpha` (Kétirányú `MIDI Out` Akai LPD8 mk2 RGB LED-visszajelzés + Momentary rövid/hosszú nyomás fókusz)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

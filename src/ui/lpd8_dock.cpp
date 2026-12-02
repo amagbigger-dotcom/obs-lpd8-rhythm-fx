@@ -431,8 +431,8 @@ void Lpd8Dock::setupUi()
     m_padSyncBtn = new QPushButton("PAD: LED SYNC", this);
     m_padSyncBtn->setCheckable(true);
     m_padSyncBtn->setFixedSize(76, 22);
-    m_padSyncBtn->setToolTip("Be (LED Sync): Note On = BE, Note Off = KI (Akai LPD8 Toggle módhoz, követi a hardver LED-et).\n"
-                             "Ki (Hold): Rövid nyomás = Ki/Be, Hosszú nyomás = 8 potméter Fókusz.");
+    m_padSyncBtn->setToolTip("Ki (Momentary — ajánlott): Rövid nyomás = Ki/Be (+ RGB LED visszajelzés), Hosszú (~0.45s) = K1–K8 Fókusz.\n"
+                             "Be (Toggle): Ha az Akai LPD8 Toggle módban van (Note On = BE, Note Off = KI).");
     m_padSyncBtn->setStyleSheet(
         "QPushButton { font-size: 9px; background-color: #27272a; }"
         "QPushButton:checked { background-color: #16a34a; border-color: #4ade80; color: #ffffff; }"
@@ -440,23 +440,11 @@ void Lpd8Dock::setupUi()
     connect(m_padSyncBtn, &QPushButton::toggled, this, &Lpd8Dock::onPadSyncToggled);
     leftCol->addWidget(m_padSyncBtn);
 
-    m_ccFocusBtn = new QPushButton("CC: FÓKUSZ", this);
-    m_ccFocusBtn->setCheckable(true);
-    m_ccFocusBtn->setFixedSize(76, 22);
-    m_ccFocusBtn->setToolTip("Be: LPD8 CC gomb + PAD 1–4 = FX 1–4 fókusz | PAD 5–8 = LFO 1–4 fókusz (ki/be kapcsolás nélkül!).\n"
-                             "A PROG CHNG + PAD 1–4 továbbra is PROG 1–4 programot vált.");
-    m_ccFocusBtn->setStyleSheet(
-        "QPushButton { font-size: 9px; background-color: #27272a; }"
-        "QPushButton:checked { background-color: #7c3aed; border-color: #a78bfa; color: #ffffff; }"
-    );
-    connect(m_ccFocusBtn, &QPushButton::toggled, this, &Lpd8Dock::onCcFocusToggled);
-    leftCol->addWidget(m_ccFocusBtn);
-
     auto *progHint = new QLabel("HW: PROG 1–4\n(Ch2–Ch5)", this);
     progHint->setAlignment(Qt::AlignCenter);
     progHint->setStyleSheet("border: none; color: #71717a; font-size: 9px;");
-    progHint->setToolTip("Az LPD8 mk2 Program 1–4 a Ch2–Ch5 csatornán automatikusan váltja az OBS PROG 1–4-et\n"
-                         "(a potméterek globálisan Ch1-en maradnak). Alternatíva: PROG CHNG + PAD 1–4 vagy MIDI LEARN.");
+    progHint->setToolTip("Momentary mód: rövid nyomás = Ki/Be (+ RGB LED), hosszú nyomás = K1–K8 Fókusz.\n"
+                         "Program 1–4 váltás: Ch2–Ch5 (PROGRAM+PAD) vagy PROG CHNG + PAD 1–4.");
     leftCol->addWidget(progHint);
     leftCol->addStretch();
     hwLayout->addLayout(leftCol);
@@ -729,12 +717,6 @@ void Lpd8Dock::onPadSyncToggled(bool checked)
     if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setPadSyncMode(checked);
 }
 
-void Lpd8Dock::onCcFocusToggled(bool checked)
-{
-    if (m_updatingFromEngine) return;
-    if (auto *ctx = filter::getActiveFilterContext()) ctx->lpd8.setCcFocusMode(checked);
-}
-
 void Lpd8Dock::onBipolarToggled(bool checked)
 {
     if (m_updatingFromEngine) return;
@@ -979,6 +961,59 @@ void Lpd8Dock::onSyncTimer()
     }
 
     updatePadAndKnobVisuals();
+
+    // Bidirectional Akai LPD8 mk2 RGB pad LED sync
+    const int progIdx = ctx->lpd8.getActiveProgram();
+    const auto &prog = ctx->lpd8.program(progIdx);
+    const int focusIdx = static_cast<int>(ctx->lpd8.getFocusTarget());
+
+    std::array<midi::PadRgb, 8> leds{};
+    for (int col = 0; col < 4; ++col) {
+        bool fxOn = prog.slotEnabled[col].load(std::memory_order_acquire);
+        bool fxFocus = (focusIdx == 1 + col);
+        if (fxOn) {
+            leds[col] = fxFocus ? midi::PadRgb{127, 95, 25} : midi::PadRgb{127, 28, 0};
+        } else {
+            leds[col] = fxFocus ? midi::PadRgb{16, 16, 20} : midi::PadRgb{0, 0, 0};
+        }
+
+        static constexpr midi::PadRgb kLfoBase[4] = {
+            {0, 95, 127},   // LFO 1: Cyan
+            {0, 127, 15},   // LFO 2: Green
+            {85, 0, 127},   // LFO 3: Purple
+            {127, 90, 0}    // LFO 4: Yellow
+        };
+        bool lfoOn = prog.lfos[col].enabled.load(std::memory_order_acquire);
+        bool lfoFocus = (focusIdx == 5 + col);
+        const auto &c = kLfoBase[col];
+        if (lfoOn) {
+            leds[4 + col] = lfoFocus
+                ? midi::PadRgb{
+                      static_cast<uint8_t>(std::min(127, c.r + 40)),
+                      static_cast<uint8_t>(std::min(127, c.g + 40)),
+                      static_cast<uint8_t>(std::min(127, c.b + 40))}
+                : c;
+        } else {
+            leds[4 + col] = lfoFocus
+                ? midi::PadRgb{
+                      static_cast<uint8_t>(c.r / 7),
+                      static_cast<uint8_t>(c.g / 7),
+                      static_cast<uint8_t>(c.b / 7)}
+                : midi::PadRgb{0, 0, 0};
+        }
+    }
+
+    uint64_t dirtyCounter = ctx->lpd8.ledDirtyCounter();
+    bool forceSend = false;
+    if (dirtyCounter != m_prevLedDirtyCounter) {
+        m_prevLedDirtyCounter = dirtyCounter;
+        m_ledReassertTicks = 2; // Re-assert twice (40ms + 80ms) after Momentary finger-up wipes LED
+    }
+    if (m_ledReassertTicks > 0) {
+        --m_ledReassertTicks;
+        forceSend = true;
+    }
+    ctx->midiEngine.sendPadLeds(leds, forceSend);
 }
 
 void Lpd8Dock::updatePadAndKnobVisuals()
@@ -998,7 +1033,6 @@ void Lpd8Dock::updatePadAndKnobVisuals()
     }
     m_autoChBtn->setChecked(ctx->lpd8.isAutoChannelSwitch());
     m_padSyncBtn->setChecked(ctx->lpd8.isPadSyncMode());
-    m_ccFocusBtn->setChecked(ctx->lpd8.isCcFocusMode());
 
     QString bannerText;
     QString bannerStyle;

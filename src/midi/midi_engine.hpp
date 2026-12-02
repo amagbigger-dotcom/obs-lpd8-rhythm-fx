@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,14 @@ struct MidiMessage {
     int sourceDeviceIndex = -1;
 };
 
+struct PadRgb {
+    uint8_t r = 0;
+    uint8_t g = 0;
+    uint8_t b = 0;
+    bool operator==(const PadRgb &o) const { return r == o.r && g == o.g && b == o.b; }
+    bool operator!=(const PadRgb &o) const { return !(*this == o); }
+};
+
 using MidiEventCallback = std::function<void(const MidiMessage &)>;
 
 class MidiEngine {
@@ -33,11 +43,17 @@ public:
 
     static std::vector<std::string> enumerateInputDevices();
     static int findLpd8DeviceIndex();
+    static std::vector<std::string> enumerateOutputDevices();
+    static int findLpd8OutDeviceIndex();
 
     bool openDevice(int deviceIndex);
     void closeDevice();
     bool isOpen() const { return m_isOpen.load(std::memory_order_acquire); }
     int currentDeviceIndex() const { return m_deviceIndex; }
+    bool hasOutputOpen() const { return m_outDeviceIndex >= 0; }
+
+    // Bidirectional Akai LPD8 mk2 RGB pad LED update (call from UI/non-RT thread)
+    void sendPadLeds(const std::array<PadRgb, 8> &leds, bool force = false);
 
     void openClockDevice(int clockDeviceIndex);
     void closeClockDevices();
@@ -77,6 +93,7 @@ private:
     static void CALLBACK midiInCallback(HMIDIIN hMidiIn, UINT wMsg, DWORD_PTR dwInstance,
                                         DWORD_PTR dwParam1, DWORD_PTR dwParam2);
     HMIDIIN m_hControllerIn = nullptr;
+    HMIDIOUT m_hControllerOut = nullptr;
     PortContext m_controllerCtx{};
 
     struct ClockHandle {
@@ -91,8 +108,13 @@ private:
 #endif
 
     int m_deviceIndex = -1;
+    int m_outDeviceIndex = -1;
     int m_clockDeviceIndex = kClockAllPorts;
     std::atomic<int> m_activeClockSourceIndex{-1};
+
+    std::mutex m_midiOutMutex;
+    std::array<PadRgb, 8> m_lastSentLeds{};
+    bool m_hasSentLeds = false;
 
     std::atomic<bool> m_isOpen{false};
     std::atomic<bool> m_hasExternalClock{false};

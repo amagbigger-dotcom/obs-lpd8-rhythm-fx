@@ -39,3 +39,7 @@
 ## [v0.3.6-alpha] — 2026-12-02 — `PROG CHNG` for Programs 1–4, `CC: FÓKUSZ` for Knob Focus
 - `PROG CHNG` (`0xC0`) visszaállítva Program 1–4 (`PROG 1–4`) váltásra (`PAD 1–4`).
 - Hozzáadva a `CC: FÓKUSZ` mód (`m_ccFocusMode` alapértelmezett `true`, `settings_version = 6`): a kontroller `CC` gomb + `PAD 1–8` megnyomása átviszi a 8 potméter fókuszát (`FX 1–4` / `LFO 1–4`) a Note/Toggle LED állapotának megváltoztatása nélkül.
+
+## [v0.4.0-alpha] — 2026-12-02 — Bidirectional Akai LPD8 mk2 RGB Pad LED Sync (`MIDI Out` SysEx `0x06`)
+- `MidiEngine::findLpd8OutDeviceIndex()` és `sendPadLeds()` (`F0 47 7F 4C 06 00 30 ... F7`): hardveren hitelesített kétirányú RGB pad LED-vezérlés a `LPD8 mk2` MIDI Out porton.
+- Momentary (`PAD: HOLD`) mód alapértelmezettként (`settings_version = 7`, `CC: FÓKUSZ` eltávolítva): rövid nyomás (< `0.45 s`) ki/be kapcsol és azonnal visszaszínezi a pad LED-et (Narancs = FX, Cián/Zöld/Lila/Sárga = LFO 1–4, Fehér-arany kiemelés = aktuális K1–K8 fókusz); hosszú nyomás (`>= 0.45 s`) átviszi a 8 potmétert az adott egységre kikapcsolás nélkül.
