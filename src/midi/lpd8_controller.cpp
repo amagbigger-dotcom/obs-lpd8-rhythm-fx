@@ -316,11 +316,20 @@ void Lpd8Controller::processMidiMessage(const MidiMessage &msg)
 
     if (msgType == 0xC0) {
         for (int i = 0; i < kNumPrograms; ++i) {
-            int t = m_mapping.progTriggerType[i].load(std::memory_order_acquire);
-            if (t == 0xC0 && m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
+            if (m_mapping.progLearned[i].load(std::memory_order_acquire) &&
+                m_mapping.progTriggerType[i].load(std::memory_order_acquire) == 0xC0 &&
+                m_mapping.progChangeVal[i].load(std::memory_order_acquire) == msg.data1) {
                 m_activeProgram.store(i, std::memory_order_release);
                 return;
             }
+        }
+        if (m_pcFocusMode.load(std::memory_order_acquire)) {
+            int idx = msg.data1 % 8;
+            FocusTarget target = (idx < 4)
+                ? static_cast<FocusTarget>(static_cast<int>(FocusTarget::Slot1) + idx)
+                : static_cast<FocusTarget>(static_cast<int>(FocusTarget::Lfo1) + (idx - 4));
+            setFocusTarget(target);
+            return;
         }
         m_activeProgram.store(msg.data1 % kNumPrograms, std::memory_order_release);
         return;

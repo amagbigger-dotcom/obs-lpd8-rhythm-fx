@@ -44,9 +44,10 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
-    obs_data_set_int(settings, "settings_version", 4);
+    obs_data_set_int(settings, "settings_version", 5);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_bool(settings, "pad_sync_mode", ctx->lpd8.isPadSyncMode());
+    obs_data_set_bool(settings, "pc_focus_mode", ctx->lpd8.isPcFocusMode());
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
 
     const auto &map = ctx->lpd8.mapping();
@@ -143,6 +144,11 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
         ctx->lpd8.setPadSyncMode(true);
     } else {
         ctx->lpd8.setPadSyncMode(obs_data_get_bool(settings, "pad_sync_mode"));
+    }
+    if (cfgVer < 5) {
+        ctx->lpd8.setPcFocusMode(true);
+    } else {
+        ctx->lpd8.setPcFocusMode(obs_data_get_bool(settings, "pc_focus_mode"));
     }
 
     for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
@@ -591,9 +597,10 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "settings_version", 4);
+    obs_data_set_default_int(settings, "settings_version", 5);
     obs_data_set_default_bool(settings, "auto_ch_switch", true);
     obs_data_set_default_bool(settings, "pad_sync_mode", true);
+    obs_data_set_default_bool(settings, "pc_focus_mode", true);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
 }
 

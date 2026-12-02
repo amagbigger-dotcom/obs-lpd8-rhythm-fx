@@ -32,3 +32,6 @@
 ## [v0.3.4-alpha] — 2026-12-02 — Hardware Toggle LED Sync (`PAD: LED SYNC`)
 - `Lpd8Controller::m_padSyncMode` (`PAD: LED SYNC` alapértelmezett `true`, `settings_version = 4` migráció): Akai LPD8 Toggle módban `Note On / CC > 0` mindig bekapcsolja (`true`), `Note Off / vel=0 / CC=0` mindig kikapcsolja (`false`) a slotot/LFO-t, követve a hardver pad LED állapotát.
 - `Note Off` (`0x80`) üzenetekre is működik a `Ch 2–5` automatikus programváltás, és a jobb felső `MIDI` kijelző pontosan kiírja a `Note ON` / `Note OFF` állapotot.
+
+## [v0.3.5-alpha] — 2026-12-02 — Non-Toggling Hardware Knob Focus (`PC: FÓKUSZ`)
+- `Lpd8Controller::m_pcFocusMode` (`PC: FÓKUSZ` alapértelmezett `true`, `settings_version = 5` migráció): Akai LPD8 `PROG CHNG` módban a `PAD 1–4` (`PC 0..3`) átviszi a 8 potmétert `FX 1–4`-re, a `PAD 5–8` (`PC 4..7`) pedig `LFO 1–4`-re anélkül, hogy az effekt vagy LFO ki/be kapcsolási állapotát megváltoztatná.

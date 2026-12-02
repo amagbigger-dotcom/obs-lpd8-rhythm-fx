@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.3.4-alpha` (`PAD: LED SYNC` hardver Toggle/LED szinkron mód + `Note Off` csatorna-váltás `Ch 2–5`)
+- **Verzió:** `v0.3.5-alpha` (`PC: FÓKUSZ` mód `PROG CHNG + PAD 1–8`-cal a ki/be kapcsolás nélküli potméter-fókusz váltáshoz)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
