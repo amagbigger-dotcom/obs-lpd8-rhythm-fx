@@ -74,25 +74,48 @@ float3 hsv2rgb(float3 c)
     return c.z * lerp(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
+float2 kaleidoUV(float2 center, float r, float raw_a, float pairs, float rot, float pan_x, float aspect)
+{
+    const float PI = 3.14159265;
+    float seg = (2.0 * PI) / (2.0 * pairs);
+    float u = frac((raw_a + rot) / seg + 100.0);
+    float fold = 1.0 - abs(2.0 * u - 1.0);
+    float a = (fold - 0.5) * (seg * 0.5);
+    float2 dir = float2(cos(a + rot), sin(a + rot));
+    float2 p = dir * r / float2(aspect, 1.0);
+    float2 raw_uv = center + p + float2(pan_x, 0.0);
+    return 1.0 - abs(frac(raw_uv * 0.5) * 2.0 - 1.0);
+}
+
 float4 PS_Eval(VertData v_in)
 {
     float2 uv = v_in.uv;
     float2 center = float2(0.5, 0.5);
     const float PI = 3.14159265;
 
-    // 0: Kaleidoscope
+    // 0: Kaleidoscope (aspect-corrected, seamless mirror fold + periodic pan)
     if (effect_id == 0) {
-        float segments = max(2.0, floor(2.0 + p1 * 14.0));
-        float angle_offset = p2 * 2.0 * PI;
-        float zoom = lerp(0.5, 2.5, p3);
-        float2 off = (float2(p4, p4) - 0.5) * 0.4;
-        float2 d = (uv - center) / zoom;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float pair_f = 1.0 + clamp(p1, 0.0, 1.0) * 7.0; // 1..8 pairs => 2..16 mirror petals
+        float pair_lo = floor(pair_f);
+        float pair_hi = min(8.0, pair_lo + 1.0);
+        float pair_mix = smoothstep(0.0, 1.0, frac(pair_f));
+
+        float rot = p2 * 2.0 * PI;
+        float zoom = lerp(0.35, 2.8, clamp(p3, 0.0, 1.0));
+        float pan_x = (p4 - 0.5) * 2.0; // Period 2.0 under mirror wrap => p4=0.0 and p4=1.0 match identically
+
+        float2 d = (uv - center) * float2(aspect, 1.0) / zoom;
         float r = length(d);
-        float a = atan2(d.y, d.x) + angle_offset;
-        float seg_angle = (2.0 * PI) / segments;
-        a = abs(fmod(a, seg_angle) - seg_angle * 0.5);
-        float2 kuv = center + off + float2(cos(a), sin(a)) * r;
-        return image.Sample(wrapSampler, kuv);
+        float raw_a = (r > 1.0e-6) ? atan2(d.y, d.x) : 0.0;
+
+        float2 kuv_lo = kaleidoUV(center, r, raw_a, pair_lo, rot, pan_x, aspect);
+        float4 col_lo = image.Sample(wrapSampler, kuv_lo);
+        if (pair_mix < 0.001)
+            return col_lo;
+        float2 kuv_hi = kaleidoUV(center, r, raw_a, pair_hi, rot, pan_x, aspect);
+        float4 col_hi = image.Sample(wrapSampler, kuv_hi);
+        return lerp(col_lo, col_hi, pair_mix);
     }
 
     // 1: Fisheye / Barrel Distortion

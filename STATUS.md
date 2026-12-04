@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.1-alpha` (Több-példányos szűrő-nyilvántartó + Dock `Forrás:` választó, aktív jelenetkövetés, név-alapú MIDI port mentés + elcsúszott LPD8 port automatikus helyreállítása, `settings_version = 9`)
+- **Verzió:** `v0.5.2-alpha` (Varratmentes 16:9 arányhelyes Kaleidoszkóp shader + periodikus belső kép-eltolás + javított alap LFO-bekötés; `v0.5.1` több-példányos szűrő-nyilvántartó & név-alapú MIDI port)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

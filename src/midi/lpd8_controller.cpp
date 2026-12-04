@@ -70,8 +70,8 @@ Lpd8Controller::Lpd8Controller()
 
             for (int s = 0; s < kNumSlots; ++s) {
                 for (int k = 0; k < 8; ++k) {
-                    // Default route: LFO 1 modulates FX 1 P1 at +0.40
-                    float initMod = (l == 0 && s == 0 && k == 0) ? 0.40f : 0.0f;
+                    // Default route: LFO 1 modulates FX 1 P2 (Rotation/Main Motion) at +0.35
+                    float initMod = (l == 0 && s == 0 && k == 1) ? 0.35f : 0.0f;
                     m_programs[p].modMatrix[l][s][k].store(initMod, std::memory_order_relaxed);
                 }
             }

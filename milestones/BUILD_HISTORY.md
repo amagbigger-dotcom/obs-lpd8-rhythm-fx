@@ -57,3 +57,12 @@
 - **Név-alapú MIDI port mentés & Auto-Heal (`midi_engine.*`, `settings_version = 9`):** A `midi_device_name` és `clock_device_name` tárolása név szerint történik, hogy új USB/virtuális MIDI eszközök (`KAOSS DJ`, `loopMIDI`) miatti port-eltolódáskor is az `LPD8 mk2` nyíljon meg; régi konfigurációk betöltésekor a téves port-index automatikusan helyreáll az `LPD8 mk2`-re.
 - **MIDI Clock Transport Guard & Naplózás:** Csak az aktív órajel-port Start/Stop (`0xFA`/`0xFC`) üzenetei állíthatják le az LFO szinkront, és a MIDI nyitás/hiba OBS logba íródik.
 - **9 gyári JSON preset (`data/presets/01..09_*.json`):** Különböző stílusú, progresszív és techno-optimalizált 8-programos presetek.
+
+## [v0.5.2-alpha] — 2026-12-04 — Seamless Kaleidoscope Rewrite & Periodic Inner Pan
+- **Kaleidoszkóp shader újraírás (`data/effects/rhythm_fx_chain.effect`):**
+  - Kijavítva a felső félkép `fmod` negatív-szög hibája, a kemény `Wrap` szélek és a `16:9` ovális torzulás (`texel_size` alapú képarány-korrekció + háromszög `Mirror` tükör-hajtogatás).
+  - **`P1 Szeletek`:** Páros (`2..16`) tükörszelet sima morfolással (LFO-ra sem pattog).
+  - **`P2 Forgatás`:** Folyamatos `0..360°` forgatás (mind a szeletek, mind a minta `0% == 100%` körbeéréssel).
+  - **`P3 Zoom`:** Középponti nagyítás (`0.35x..2.8x`) varratmentes tükrözéssel.
+  - **`P4 Kép Eltolás`:** Periodikus `Mirror`-tükrözött belső kép-eltolás (`50% = 0`, `0% = -1.0`, `100% = +1.0`), így teljesen balra vagy jobbra tekerve pontosan ugyanoda tér vissza.
+- **Alapértelmezett bekötés (`effect_registry.cpp`, `lpd8_controller.cpp`):** `P4` átnevezve `Kép Eltolás`-ra (`0.50` középállással), az alap `LFO 1` pedig `P1` rángatása helyett `P2 (Forgatás)`-t modulál (`+0.35`).
