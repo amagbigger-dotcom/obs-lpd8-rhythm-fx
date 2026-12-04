@@ -1010,8 +1010,11 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
     }
 
     if (t >= 1 && t <= 4) {
+        if (knobIdx == 5) {
+            return QString("%1°").arg(qRound(normVal * 360.0f)); // Hue: 0..360°
+        }
         if (knobIdx == 6) {
-            return QString("%1%").arg(qRound(normVal * 200.0f)); // Boost: 0..200% (100% neutral)
+            return QString("%1%").arg(qRound(normVal * 200.0f)); // Sat: 0% Mono .. 100% Normal .. 200% Neon
         }
         return QString("%1%").arg(qRound(normVal * 100.0f));
     }
@@ -1334,9 +1337,9 @@ void Lpd8Dock::updatePadAndKnobVisuals()
             const auto &desc = filter::EffectRegistry::getEffect(prog.slotEffectId[s].load(std::memory_order_acquire));
             if (k < 4) lbl = QString("K%1 %2").arg(k + 1).arg(QString::fromUtf8(desc.paramNames[k]));
             else if (k == 4) lbl = "K5 Wet/Dry";
-            else if (k == 5) lbl = "K6 Add/Glow";
-            else if (k == 6) lbl = "K7 Boost";
-            else lbl = "K8 Mask";
+            else if (k == 5) lbl = "K6 Hue";
+            else if (k == 6) lbl = "K7 Sat";
+            else lbl = "K8 Vignette";
         } else {
             static const char *lfoParamNames[8] = {
                 "K1 Depth", "K2 Wave", "K3 Div", "K4 Phase",

@@ -66,3 +66,11 @@
   - **`P3 Zoom`:** Középponti nagyítás (`0.35x..2.8x`) varratmentes tükrözéssel.
   - **`P4 Kép Eltolás`:** Periodikus `Mirror`-tükrözött belső kép-eltolás (`50% = 0`, `0% = -1.0`, `100% = +1.0`), így teljesen balra vagy jobbra tekerve pontosan ugyanoda tér vissza.
 - **Alapértelmezett bekötés (`effect_registry.cpp`, `lpd8_controller.cpp`):** `P4` átnevezve `Kép Eltolás`-ra (`0.50` középállással), az alap `LFO 1` pedig `P1` rángatása helyett `P2 (Forgatás)`-t modulál (`+0.35`).
+
+## [v0.5.3-alpha] — 2026-12-04 — Symmetric XY Kaleidoscope & True VJ Post-FX (`Hue / Sat / Vignette`)
+- **Kaleidoszkóp (`effect_id == 0`, `effect_registry.cpp`):** Az aszimmetriát okozó `Forgatás` eltávolítva, az `X` és `Y Eltolás` egymás mellé került (`P1 Szeletek`, `P2 Zoom`, `P3 X Eltolás`, `P4 Y Eltolás`), mindkét tengelyen `0% == 100%` körbeérő Mirror tükrözéssel. Alap `LFO 1` (`PROG 1`) a `P3 (X Eltolás)`-t mozgatja.
+- **`K5–K8` kimeneti csatorna újraírás (`rhythm_fx_chain.effect`, `lpd8_dock.cpp`):**
+  - `K5 Wet/Dry` (`100%`): egyetlen hely a nyers és effektezett kép keverésére.
+  - `K6 Hue` (`0°..360°`, alap `0°`): teljes színskála forgatás az effekt kimenetén.
+  - `K7 Sat` (`0%..200%`, alap `100%`): `0%` = Fekete-fehér Mono, `100%` = Eredeti, `200%` = Neon túlszaturált.
+  - `K8 Vignette` (`0%..100%`, alap `0%`): feketébe sötétítő klub-reflektor keret a széleken.

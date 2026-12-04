@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.2-alpha` (Varratmentes 16:9 arányhelyes Kaleidoszkóp shader + periodikus belső kép-eltolás + javított alap LFO-bekötés; `v0.5.1` több-példányos szűrő-nyilvántartó & név-alapú MIDI port)
+- **Verzió:** `v0.5.3-alpha` (Kaleidoszkóp: `Szeletek / Zoom / X Eltolás / Y Eltolás` 100% szimmetrikus kivitelben; `K5–K8`: `Wet/Dry / Hue / Sat / Vignette`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

@@ -74,16 +74,16 @@ float3 hsv2rgb(float3 c)
     return c.z * lerp(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
-float2 kaleidoUV(float2 center, float r, float raw_a, float pairs, float rot, float pan_x, float aspect)
+float2 kaleidoUV(float2 center, float r, float raw_a, float pairs, float2 pan, float aspect)
 {
     const float PI = 3.14159265;
     float seg = (2.0 * PI) / (2.0 * pairs);
-    float u = frac((raw_a + rot) / seg + 100.0);
+    float u = frac(raw_a / seg + 100.0);
     float fold = 1.0 - abs(2.0 * u - 1.0);
     float a = (fold - 0.5) * (seg * 0.5);
-    float2 dir = float2(cos(a + rot), sin(a + rot));
+    float2 dir = float2(cos(a), sin(a));
     float2 p = dir * r / float2(aspect, 1.0);
-    float2 raw_uv = center + p + float2(pan_x, 0.0);
+    float2 raw_uv = center + p + pan;
     return 1.0 - abs(frac(raw_uv * 0.5) * 2.0 - 1.0);
 }
 
@@ -93,7 +93,7 @@ float4 PS_Eval(VertData v_in)
     float2 center = float2(0.5, 0.5);
     const float PI = 3.14159265;
 
-    // 0: Kaleidoscope (aspect-corrected, seamless mirror fold + periodic pan)
+    // 0: Kaleidoscope (P1=Slices, P2=Zoom, P3=X Pan, P4=Y Pan; periodic mirror-wrapped XY)
     if (effect_id == 0) {
         float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
         float pair_f = 1.0 + clamp(p1, 0.0, 1.0) * 7.0; // 1..8 pairs => 2..16 mirror petals
@@ -101,19 +101,18 @@ float4 PS_Eval(VertData v_in)
         float pair_hi = min(8.0, pair_lo + 1.0);
         float pair_mix = smoothstep(0.0, 1.0, frac(pair_f));
 
-        float rot = p2 * 2.0 * PI;
-        float zoom = lerp(0.35, 2.8, clamp(p3, 0.0, 1.0));
-        float pan_x = (p4 - 0.5) * 2.0; // Period 2.0 under mirror wrap => p4=0.0 and p4=1.0 match identically
+        float zoom = lerp(0.35, 2.8, clamp(p2, 0.0, 1.0));
+        float2 pan = (float2(p3, p4) - 0.5) * 2.0; // Period 2.0 under mirror wrap => 0.0 == 1.0
 
         float2 d = (uv - center) * float2(aspect, 1.0) / zoom;
         float r = length(d);
         float raw_a = (r > 1.0e-6) ? atan2(d.y, d.x) : 0.0;
 
-        float2 kuv_lo = kaleidoUV(center, r, raw_a, pair_lo, rot, pan_x, aspect);
+        float2 kuv_lo = kaleidoUV(center, r, raw_a, pair_lo, pan, aspect);
         float4 col_lo = image.Sample(wrapSampler, kuv_lo);
         if (pair_mix < 0.001)
             return col_lo;
-        float2 kuv_hi = kaleidoUV(center, r, raw_a, pair_hi, rot, pan_x, aspect);
+        float2 kuv_hi = kaleidoUV(center, r, raw_a, pair_hi, pan, aspect);
         float4 col_hi = image.Sample(wrapSampler, kuv_hi);
         return lerp(col_lo, col_hi, pair_mix);
     }
@@ -362,24 +361,33 @@ float4 PSMain(VertData v_in) : TARGET
 {
     float4 orig = image.Sample(textureSampler, v_in.uv);
     float4 fx = PS_Eval(v_in);
+    float3 fxCol = fx.rgb;
 
-    float lumaBoost = (fx_boost - 0.5) * 2.0;
-    float3 boosted = (lumaBoost >= 0.0)
-        ? fx.rgb * (1.0 + lumaBoost * 1.15) + fx.rgb * fx.rgb * (lumaBoost * 0.35)
-        : fx.rgb * (1.0 + lumaBoost * 0.75);
-
-    float3 added = saturate(orig.rgb + boosted * 0.9);
-    float3 fxFinal = lerp(saturate(boosted), added, saturate(fx_add_glow));
-
-    float maskFactor = 1.0;
-    if (fx_mask > 0.001) {
-        float d = length(v_in.uv - float2(0.5, 0.5)) * 1.4142135;
-        float radius = lerp(1.15, 0.25, saturate(fx_mask));
-        maskFactor = 1.0 - smoothstep(radius * 0.45, radius, d);
+    // K6 (fx_add_glow): Hue Shift 0..360 deg (0.0 and 1.0 are unchanged)
+    if (fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+        float3 hsv = rgb2hsv(fxCol);
+        hsv.x = frac(hsv.x + fx_add_glow);
+        fxCol = hsv2rgb(hsv);
     }
 
-    float mixAmt = saturate(wet_dry) * maskFactor;
-    return float4(lerp(orig.rgb, fxFinal, mixAmt), lerp(orig.a, fx.a, mixAmt));
+    // K7 (fx_boost): Saturation (0.0 = Mono B&W, 0.5 = 100% Normal, 1.0 = 240% Neon)
+    if (abs(fx_boost - 0.5) > 0.001) {
+        float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
+        float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
+        fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
+    }
+
+    // K8 (fx_mask): Dark Vignette (0.0 = none, 1.0 = spotlight into black)
+    if (fx_mask > 0.001) {
+        float d = length(v_in.uv - float2(0.5, 0.5)) * 1.4142135;
+        float radius = lerp(1.20, 0.30, saturate(fx_mask));
+        float vig = 1.0 - smoothstep(radius * 0.38, radius, d);
+        fxCol *= vig;
+    }
+
+    // K5 (wet_dry): Original vs Effected output mix
+    float mixAmt = saturate(wet_dry);
+    return float4(lerp(orig.rgb, fxCol, mixAmt), lerp(orig.a, fx.a, mixAmt));
 }
 
 float4 PSBlend(VertData v_in) : TARGET
