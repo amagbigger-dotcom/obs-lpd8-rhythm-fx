@@ -43,6 +43,9 @@ public:
 
     static std::vector<std::string> enumerateInputDevices();
     static int findLpd8DeviceIndex();
+    static int findDeviceByName(const std::string &name);
+    static std::string getInputDeviceName(int deviceIndex);
+    static bool isLpd8DeviceName(const std::string &name);
     static std::vector<std::string> enumerateOutputDevices();
     static int findLpd8OutDeviceIndex();
 

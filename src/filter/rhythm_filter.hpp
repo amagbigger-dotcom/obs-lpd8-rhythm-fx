@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <string>
+#include <vector>
 
 namespace obs_rhythm_fx::filter {
 
@@ -49,6 +50,8 @@ struct RhythmFilterContext {
 
     obs_source_t *audioTapSource = nullptr;
     std::string audioSourceName;
+    std::string midiDeviceName;
+    std::string clockDeviceName;
     bool initializedFromSettings = false;
 
     float totalTimeSec = 0.0f;
@@ -74,8 +77,16 @@ struct RhythmFilterContext {
     std::array<std::atomic<float>, 4> evaluatedLfoValues{};
 };
 
+struct FilterInstanceInfo {
+    RhythmFilterContext *ctx = nullptr;
+    std::string label;
+    bool parentActive = false;
+};
+
 void registerRhythmFilter();
 RhythmFilterContext *getActiveFilterContext();
+std::vector<FilterInstanceInfo> listFilterInstances();
+void setActiveFilterContext(RhythmFilterContext *ctx, bool pinnedByUser = true);
 
 // Thread-safe helpers called from UI Dock
 void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex);

@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.0-alpha` (8 Program `PROG 1–8`, 16-step szinkron átúszás `1/2/4/8/16`, `K6–K8` Add/Boost/Mask shader, 3 globális Audio csúszka, JSON fájl mentés/betöltés)
+- **Verzió:** `v0.5.1-alpha` (Több-példányos szűrő-nyilvántartó + Dock `Forrás:` választó, aktív jelenetkövetés, név-alapú MIDI port mentés + elcsúszott LPD8 port automatikus helyreállítása, `settings_version = 9`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

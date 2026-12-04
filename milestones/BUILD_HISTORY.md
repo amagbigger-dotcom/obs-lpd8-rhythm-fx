@@ -50,3 +50,10 @@
 - **3 elfektetett globális Audio csúszka (`BEAT`, `BASS`, `HIGH`)** közvetlenül az `EDIT FX` sáv alatt (`-100%..+100%`).
 - **Új effekt-paraméterek (`K6–K8` a shaderben):** `K6 Add/Glow`, `K7 Boost`, `K8 Mask/Vignette` mind a 16 effekt kimenetén.
 - **Preset fájlba mentés / visszatöltés:** `MENTÉS` és `BETÖLTÉS` JSON export/import mind a 8 programhoz.
+
+## [v0.5.1-alpha] — 2026-12-04 — Multi-Filter Registry, Active Scene Tracking & Name-Based MIDI Port Resolution
+- **Több-példányos szűrő-nyilvántartó (`rhythm_filter.*`):** Megszüntetve a vak egyetlen `g_activeFilterContext` felülírás. A `getActiveFilterContext()` automatikusan az aktív jelenetben látható szűrőt választja, törléskor visszaesik a fennmaradó példányra, a `MidiEngine` callback pedig lock-free `g_cachedActiveCtx` segítségével csak az aktív/kijelölt szűrőre dolgozza fel a kontroller üzeneteket.
+- **Dokk `Forrás:` választó (`lpd8_dock.*`):** A felső sávban külön legördülő mutatja az összes élő `OBS LPD8 Rhythm FX` példányt (`●`/`○` aktív státusszal), és két kompakt sorra rendezve biztosítja az egyértelmű vezérlést.
+- **Név-alapú MIDI port mentés & Auto-Heal (`midi_engine.*`, `settings_version = 9`):** A `midi_device_name` és `clock_device_name` tárolása név szerint történik, hogy új USB/virtuális MIDI eszközök (`KAOSS DJ`, `loopMIDI`) miatti port-eltolódáskor is az `LPD8 mk2` nyíljon meg; régi konfigurációk betöltésekor a téves port-index automatikusan helyreáll az `LPD8 mk2`-re.
+- **MIDI Clock Transport Guard & Naplózás:** Csak az aktív órajel-port Start/Stop (`0xFA`/`0xFC`) üzenetei állíthatják le az LFO szinkront, és a MIDI nyitás/hiba OBS logba íródik.
+- **9 gyári JSON preset (`data/presets/01..09_*.json`):** Különböző stílusú, progresszív és techno-optimalizált 8-programos presetek.

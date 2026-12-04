@@ -1,4 +1,5 @@
 #include "midi/midi_engine.hpp"
+#include <obs-module.h>
 #include <algorithm>
 #include <cmath>
 
@@ -32,24 +33,52 @@ std::vector<std::string> MidiEngine::enumerateInputDevices()
     return devices;
 }
 
+static std::string toLowerCopy(std::string s)
+{
+    for (char &c : s) {
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    }
+    return s;
+}
+
+bool MidiEngine::isLpd8DeviceName(const std::string &name)
+{
+    return toLowerCopy(name).find("lpd8") != std::string::npos;
+}
+
+std::string MidiEngine::getInputDeviceName(int deviceIndex)
+{
+    if (deviceIndex < 0)
+        return {};
+    auto devices = enumerateInputDevices();
+    if (static_cast<size_t>(deviceIndex) < devices.size())
+        return devices[static_cast<size_t>(deviceIndex)];
+    return {};
+}
+
+int MidiEngine::findDeviceByName(const std::string &name)
+{
+    if (name.empty())
+        return -1;
+    auto devices = enumerateInputDevices();
+    std::string target = toLowerCopy(name);
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLowerCopy(devices[i]) == target)
+            return static_cast<int>(i);
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLowerCopy(devices[i]).find(target) != std::string::npos)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
 int MidiEngine::findLpd8DeviceIndex()
 {
     auto devices = enumerateInputDevices();
-    auto toLower = [](std::string s) {
-        for (char &c : s) {
-            if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c - 'A' + 'a');
-        }
-        return s;
-    };
-
     for (size_t i = 0; i < devices.size(); ++i) {
-        if (toLower(devices[i]).find("lpd8") != std::string::npos) {
-            return static_cast<int>(i);
-        }
-    }
-    for (size_t i = 0; i < devices.size(); ++i) {
-        if (toLower(devices[i]).find("akai") != std::string::npos) {
+        if (isLpd8DeviceName(devices[i])) {
             return static_cast<int>(i);
         }
     }
@@ -104,6 +133,7 @@ bool MidiEngine::openDevice(int deviceIndex)
     if (deviceIndex >= 0) {
 #ifdef _WIN32
         if (deviceIndex < static_cast<int>(midiInGetNumDevs())) {
+            std::string devName = getInputDeviceName(deviceIndex);
             m_controllerCtx = PortContext{this, deviceIndex, true, true};
             MMRESULT res = midiInOpen(&m_hControllerIn, static_cast<UINT>(deviceIndex),
                                       reinterpret_cast<DWORD_PTR>(&MidiEngine::midiInCallback),
@@ -112,21 +142,26 @@ bool MidiEngine::openDevice(int deviceIndex)
                 m_deviceIndex = deviceIndex;
                 m_isOpen.store(true, std::memory_order_release);
                 midiInStart(m_hControllerIn);
+                blog(LOG_INFO, "[obs-lpd8-rhythm-fx] MIDI Input opened: '%s' (idx=%d)", devName.c_str(), deviceIndex);
 
                 // Also open matching LPD8 MIDI Out for bidirectional RGB LED feedback
-                int outIdx = findLpd8OutDeviceIndex();
-                if (outIdx >= 0) {
-                    std::lock_guard<std::mutex> lock(m_midiOutMutex);
-                    if (midiOutOpen(&m_hControllerOut, static_cast<UINT>(outIdx), 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
-                        m_outDeviceIndex = outIdx;
-                        m_hasSentLeds = false;
-                    } else {
-                        m_hControllerOut = nullptr;
-                        m_outDeviceIndex = -1;
+                if (isLpd8DeviceName(devName)) {
+                    int outIdx = findLpd8OutDeviceIndex();
+                    if (outIdx >= 0) {
+                        std::lock_guard<std::mutex> lock(m_midiOutMutex);
+                        if (midiOutOpen(&m_hControllerOut, static_cast<UINT>(outIdx), 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
+                            m_outDeviceIndex = outIdx;
+                            m_hasSentLeds = false;
+                        } else {
+                            m_hControllerOut = nullptr;
+                            m_outDeviceIndex = -1;
+                        }
                     }
                 }
             } else {
                 m_hControllerIn = nullptr;
+                blog(LOG_WARNING, "[obs-lpd8-rhythm-fx] Failed to open MIDI Input '%s' (idx=%d, err=%u)",
+                     devName.c_str(), deviceIndex, static_cast<unsigned>(res));
             }
         }
 #endif
@@ -389,14 +424,16 @@ void MidiEngine::handleShortMessage(uint32_t rawMsg, const PortContext &port)
     if (status >= 0xF8) {
         if (!port.allowClockEvents)
             return;
+        int curClkSrc = m_activeClockSourceIndex.load(std::memory_order_acquire);
+        bool transportAllowed = (curClkSrc == -1 || curClkSrc == port.deviceIndex || port.allowControllerEvents);
         if (status == 0xF8) {
             handleClockPulse(port.deviceIndex);
-        } else if (status == 0xFA) {
+        } else if (status == 0xFA && transportAllowed) {
             m_clockTicks.store(0, std::memory_order_release);
             m_transportRunning.store(true, std::memory_order_release);
-        } else if (status == 0xFB) {
+        } else if (status == 0xFB && transportAllowed) {
             m_transportRunning.store(true, std::memory_order_release);
-        } else if (status == 0xFC) {
+        } else if (status == 0xFC && transportAllowed) {
             m_transportRunning.store(false, std::memory_order_release);
         }
         return;

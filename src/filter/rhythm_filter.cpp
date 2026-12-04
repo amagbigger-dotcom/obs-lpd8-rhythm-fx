@@ -2,12 +2,56 @@
 #include "filter/effect_registry.hpp"
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 
 namespace obs_rhythm_fx::filter {
 
-static std::atomic<RhythmFilterContext *> g_activeFilterContext{nullptr};
+static std::mutex g_registryMutex;
+static std::vector<RhythmFilterContext *> g_filterInstances;
+static RhythmFilterContext *g_selectedFilterContext = nullptr;
+static bool g_userPinnedFilter = false;
+static std::atomic<RhythmFilterContext *> g_cachedActiveCtx{nullptr};
 
 namespace {
+
+bool isParentActive(const RhythmFilterContext *ctx)
+{
+    if (!ctx || !ctx->source)
+        return false;
+    obs_source_t *parent = obs_filter_get_parent(ctx->source);
+    return parent && obs_source_active(parent);
+}
+
+bool isParentShowing(const RhythmFilterContext *ctx)
+{
+    if (!ctx || !ctx->source)
+        return false;
+    obs_source_t *parent = obs_filter_get_parent(ctx->source);
+    return parent && (obs_source_active(parent) || obs_source_showing(parent));
+}
+
+std::string makeFilterLabel(const RhythmFilterContext *ctx)
+{
+    if (!ctx || !ctx->source)
+        return "OBS LPD8 Rhythm FX";
+    obs_source_t *parent = obs_filter_get_parent(ctx->source);
+    const char *pName = parent ? obs_source_get_name(parent) : nullptr;
+    const char *fName = obs_source_get_name(ctx->source);
+    std::string out = (pName && pName[0]) ? pName : "(Forrás)";
+    out += " — ";
+    out += (fName && fName[0]) ? fName : "OBS LPD8 Rhythm FX";
+    return out;
+}
+
+std::string clockIndexToName(int clockIdx)
+{
+    if (clockIdx == midi::MidiEngine::kClockAllPorts)
+        return "__all__";
+    if (clockIdx == midi::MidiEngine::kClockDisabled)
+        return "__disabled__";
+    std::string name = midi::MidiEngine::getInputDeviceName(clockIdx);
+    return name.empty() ? "__disabled__" : name;
+}
 
 void audioCaptureCallback(void *param, obs_source_t *, const struct audio_data *audioData, bool muted)
 {
@@ -41,10 +85,12 @@ void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
 void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
 {
     obs_data_set_int(settings, "midi_device", ctx->midiEngine.currentDeviceIndex());
+    obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
+    obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
-    obs_data_set_int(settings, "settings_version", 8);
+    obs_data_set_int(settings, "settings_version", 9);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_bool(settings, "pad_sync_mode", ctx->lpd8.isPadSyncMode());
     obs_data_set_bool(settings, "cc_focus_mode", ctx->lpd8.isCcFocusMode());
@@ -230,13 +276,74 @@ void filterUpdate(void *data, obs_data_t *settings)
         return;
 
     int midiDev = static_cast<int>(obs_data_get_int(settings, "midi_device"));
-    if (!ctx->initializedFromSettings && midiDev < 0) {
-        int autoDev = midi::MidiEngine::findLpd8DeviceIndex();
-        if (autoDev >= 0) {
-            midiDev = autoDev;
-            obs_data_set_int(settings, "midi_device", autoDev);
+    int clockDev = static_cast<int>(obs_data_get_int(settings, "clock_device"));
+
+    if (!ctx->initializedFromSettings) {
+        long long cfgVer = obs_data_get_int(settings, "settings_version");
+        const char *savedMidiName = obs_data_get_string(settings, "midi_device_name");
+        const char *savedClockName = obs_data_get_string(settings, "clock_device_name");
+
+        if (cfgVer >= 9 && savedMidiName && savedMidiName[0] != '\0') {
+            if (std::string(savedMidiName) == "__none__") {
+                midiDev = -1;
+            } else {
+                int byName = midi::MidiEngine::findDeviceByName(savedMidiName);
+                if (byName >= 0) {
+                    midiDev = byName;
+                } else {
+                    std::string curAtIdx = midi::MidiEngine::getInputDeviceName(midiDev);
+                    if (curAtIdx.empty() || curAtIdx != savedMidiName) {
+                        midiDev = -1;
+                    }
+                }
+            }
+        } else {
+            // Upgrade from settings_version <= 8: auto-detect or heal shifted port index onto LPD8
+            if (midiDev < 0) {
+                int autoDev = midi::MidiEngine::findLpd8DeviceIndex();
+                if (autoDev >= 0)
+                    midiDev = autoDev;
+            } else {
+                std::string curName = midi::MidiEngine::getInputDeviceName(midiDev);
+                if (!midi::MidiEngine::isLpd8DeviceName(curName)) {
+                    int lpd8Idx = midi::MidiEngine::findLpd8DeviceIndex();
+                    if (lpd8Idx >= 0) {
+                        blog(LOG_INFO, "[obs-lpd8-rhythm-fx] Auto-healed shifted MIDI port (%d:'%s' -> %d:'LPD8')",
+                             midiDev, curName.c_str(), lpd8Idx);
+                        midiDev = lpd8Idx;
+                    }
+                }
+            }
         }
+
+        if (cfgVer >= 9 && savedClockName && savedClockName[0] != '\0') {
+            std::string cName(savedClockName);
+            if (cName == "__all__") {
+                clockDev = midi::MidiEngine::kClockAllPorts;
+            } else if (cName == "__disabled__") {
+                clockDev = midi::MidiEngine::kClockDisabled;
+            } else {
+                int byName = midi::MidiEngine::findDeviceByName(cName);
+                clockDev = (byName >= 0) ? byName : midi::MidiEngine::kClockDisabled;
+            }
+        }
+
+        ctx->midiDeviceName = (midiDev >= 0) ? midi::MidiEngine::getInputDeviceName(midiDev) : "__none__";
+        if (midiDev >= 0 && ctx->midiDeviceName.empty())
+            ctx->midiDeviceName = "__none__";
+        ctx->clockDeviceName = clockIndexToName(clockDev);
+
+        obs_data_set_int(settings, "midi_device", midiDev);
+        obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
+        obs_data_set_int(settings, "clock_device", clockDev);
+        obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
+    } else {
+        ctx->midiDeviceName = (midiDev >= 0) ? midi::MidiEngine::getInputDeviceName(midiDev) : "__none__";
+        ctx->clockDeviceName = clockIndexToName(clockDev);
+        obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
+        obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
     }
+
     if (midiDev != ctx->midiEngine.currentDeviceIndex()) {
         if (midiDev >= 0)
             ctx->midiEngine.openDevice(midiDev);
@@ -244,7 +351,6 @@ void filterUpdate(void *data, obs_data_t *settings)
             ctx->midiEngine.closeDevice();
     }
 
-    int clockDev = static_cast<int>(obs_data_get_int(settings, "clock_device"));
     if (clockDev != ctx->midiEngine.currentClockDeviceIndex() || !ctx->initializedFromSettings) {
         ctx->midiEngine.openClockDevice(clockDev);
     }
@@ -286,7 +392,9 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     ctx->source = source;
 
     ctx->midiEngine.setEventCallback([ctx](const midi::MidiMessage &msg) {
-        ctx->lpd8.processMidiMessage(msg);
+        if (g_cachedActiveCtx.load(std::memory_order_acquire) == ctx) {
+            ctx->lpd8.processMidiMessage(msg);
+        }
     });
 
     char *effectPath = obs_module_file("effects/rhythm_fx_chain.effect");
@@ -321,7 +429,18 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     bfree(effectPath);
 
     filterUpdate(ctx, settings);
-    g_activeFilterContext.store(ctx, std::memory_order_release);
+    size_t totalCount = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_registryMutex);
+        g_filterInstances.push_back(ctx);
+        totalCount = g_filterInstances.size();
+        if (!g_selectedFilterContext || (!g_userPinnedFilter && !isParentActive(g_selectedFilterContext) && isParentActive(ctx))) {
+            g_selectedFilterContext = ctx;
+            g_cachedActiveCtx.store(ctx, std::memory_order_release);
+        }
+    }
+    blog(LOG_INFO, "[obs-lpd8-rhythm-fx] Filter created on '%s' (total instances=%zu)",
+         makeFilterLabel(ctx).c_str(), totalCount);
     return ctx;
 }
 
@@ -331,8 +450,27 @@ void filterDestroy(void *data)
     if (!ctx)
         return;
 
-    RhythmFilterContext *expected = ctx;
-    g_activeFilterContext.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+    {
+        std::lock_guard<std::mutex> lock(g_registryMutex);
+        auto it = std::find(g_filterInstances.begin(), g_filterInstances.end(), ctx);
+        if (it != g_filterInstances.end()) {
+            g_filterInstances.erase(it);
+        }
+        if (g_selectedFilterContext == ctx) {
+            g_userPinnedFilter = false;
+            g_selectedFilterContext = nullptr;
+            for (auto *cand : g_filterInstances) {
+                if (isParentActive(cand)) {
+                    g_selectedFilterContext = cand;
+                    break;
+                }
+            }
+            if (!g_selectedFilterContext && !g_filterInstances.empty()) {
+                g_selectedFilterContext = g_filterInstances.front();
+            }
+            g_cachedActiveCtx.store(g_selectedFilterContext, std::memory_order_release);
+        }
+    }
 
     ctx->midiEngine.closeClockDevices();
     ctx->midiEngine.closeDevice();
@@ -794,10 +932,12 @@ obs_properties_t *filterGetProperties(void *)
 void filterDefaults(obs_data_t *settings)
 {
     obs_data_set_default_int(settings, "midi_device", -1);
+    obs_data_set_default_string(settings, "midi_device_name", "");
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
+    obs_data_set_default_string(settings, "clock_device_name", "__all__");
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "settings_version", 8);
+    obs_data_set_default_int(settings, "settings_version", 9);
     obs_data_set_default_bool(settings, "auto_ch_switch", true);
     obs_data_set_default_bool(settings, "pad_sync_mode", false);
     obs_data_set_default_bool(settings, "cc_focus_mode", false);
@@ -812,13 +952,76 @@ void filterDefaults(obs_data_t *settings)
 
 RhythmFilterContext *getActiveFilterContext()
 {
-    return g_activeFilterContext.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    if (g_filterInstances.empty()) {
+        g_selectedFilterContext = nullptr;
+        g_userPinnedFilter = false;
+        g_cachedActiveCtx.store(nullptr, std::memory_order_release);
+        return nullptr;
+    }
+
+    auto foundIt = std::find(g_filterInstances.begin(), g_filterInstances.end(), g_selectedFilterContext);
+    if (foundIt == g_filterInstances.end()) {
+        g_selectedFilterContext = nullptr;
+        g_userPinnedFilter = false;
+    }
+
+    if (!g_userPinnedFilter) {
+        if (!g_selectedFilterContext || !isParentActive(g_selectedFilterContext)) {
+            RhythmFilterContext *bestActive = nullptr;
+            RhythmFilterContext *bestShowing = nullptr;
+            for (auto *cand : g_filterInstances) {
+                if (isParentActive(cand)) {
+                    bestActive = cand;
+                    break;
+                }
+                if (!bestShowing && isParentShowing(cand)) {
+                    bestShowing = cand;
+                }
+            }
+            if (bestActive) {
+                g_selectedFilterContext = bestActive;
+            } else if (!g_selectedFilterContext) {
+                g_selectedFilterContext = bestShowing ? bestShowing : g_filterInstances.front();
+            }
+        }
+    }
+
+    g_cachedActiveCtx.store(g_selectedFilterContext, std::memory_order_release);
+    return g_selectedFilterContext;
+}
+
+std::vector<FilterInstanceInfo> listFilterInstances()
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    std::vector<FilterInstanceInfo> out;
+    out.reserve(g_filterInstances.size());
+    for (auto *ctx : g_filterInstances) {
+        FilterInstanceInfo info;
+        info.ctx = ctx;
+        info.label = makeFilterLabel(ctx);
+        info.parentActive = isParentActive(ctx);
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+void setActiveFilterContext(RhythmFilterContext *ctx, bool pinnedByUser)
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    auto it = std::find(g_filterInstances.begin(), g_filterInstances.end(), ctx);
+    if (it != g_filterInstances.end()) {
+        g_selectedFilterContext = ctx;
+        g_userPinnedFilter = pinnedByUser;
+        g_cachedActiveCtx.store(ctx, std::memory_order_release);
+    }
 }
 
 void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex)
 {
     if (!ctx)
         return;
+    ctx->midiDeviceName = (deviceIndex >= 0) ? midi::MidiEngine::getInputDeviceName(deviceIndex) : "__none__";
     if (deviceIndex >= 0)
         ctx->midiEngine.openDevice(deviceIndex);
     else
@@ -828,6 +1031,7 @@ void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex)
         obs_data_t *settings = obs_source_get_settings(ctx->source);
         if (settings) {
             obs_data_set_int(settings, "midi_device", deviceIndex);
+            obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
             obs_data_release(settings);
         }
     }
@@ -837,11 +1041,13 @@ void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex)
 {
     if (!ctx)
         return;
+    ctx->clockDeviceName = clockIndexToName(clockDeviceIndex);
     ctx->midiEngine.openClockDevice(clockDeviceIndex);
     if (ctx->source) {
         obs_data_t *settings = obs_source_get_settings(ctx->source);
         if (settings) {
             obs_data_set_int(settings, "clock_device", clockDeviceIndex);
+            obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
             obs_data_release(settings);
         }
     }

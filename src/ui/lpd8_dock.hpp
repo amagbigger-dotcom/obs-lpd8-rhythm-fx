@@ -82,6 +82,7 @@ private slots:
     void onBipolarToggled(bool checked);
     void onAutoChannelToggled(bool checked);
     void onPadSyncToggled(bool checked);
+    void onTargetFilterChanged(int comboIndex);
     void onMidiDeviceChanged(int comboIndex);
     void onClockDeviceChanged(int comboIndex);
     void onAudioSourceChanged(int comboIndex);
@@ -95,11 +96,13 @@ private slots:
 
 private:
     void setupUi();
+    void populateFilterCombo();
     void populateDeviceCombos();
     void updatePadAndKnobVisuals();
     QString formatKnobDisplay(int knobIdx, float normVal) const;
 
     // Top MIDI / Clock / Audio bar
+    QComboBox *m_targetFilterCombo = nullptr;
     QComboBox *m_midiCombo = nullptr;
     QComboBox *m_clockCombo = nullptr;
     QComboBox *m_audioCombo = nullptr;
@@ -152,6 +155,7 @@ private:
 
     void *m_lastFilterCtx = nullptr;
     bool m_autoConnectTried = false;
+    QString m_prevFilterListKey{};
     uint64_t m_prevLedDirtyCounter = 0;
     int m_ledReassertTicks = 0;
 

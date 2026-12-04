@@ -23,6 +23,7 @@
 #include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QVariant>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -284,6 +285,7 @@ void ModDial::wheelEvent(QWheelEvent *event)
 Lpd8Dock::Lpd8Dock(QWidget *parent) : QWidget(parent)
 {
     setupUi();
+    populateFilterCombo();
     populateDeviceCombos();
 
     m_holdTimer = new QTimer(this);
@@ -312,33 +314,45 @@ void Lpd8Dock::setupUi()
     root->setContentsMargins(8, 8, 8, 8);
     root->setSpacing(6);
 
-    // === 1. TOP CONNECTION & SYNC BAR ===
-    auto *topBar = new QHBoxLayout();
-    topBar->setSpacing(6);
+    // === 1. TOP CONNECTION & SYNC BAR (2 compact rows) ===
+    auto *topRow1 = new QHBoxLayout();
+    topRow1->setSpacing(6);
 
-    topBar->addWidget(new QLabel("Controller:", this));
+    topRow1->addWidget(new QLabel("Forrás:", this));
+    m_targetFilterCombo = new QComboBox(this);
+    m_targetFilterCombo->setMinimumWidth(190);
+    m_targetFilterCombo->setToolTip("Melyik forráson lévő 'OBS LPD8 Rhythm FX' szűrőt vezérli a Dock és a kontroller (● = aktív jelenet)");
+    connect(m_targetFilterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onTargetFilterChanged);
+    topRow1->addWidget(m_targetFilterCombo);
+
+    topRow1->addWidget(new QLabel("Controller:", this));
     m_midiCombo = new QComboBox(this);
-    m_midiCombo->setMinimumWidth(130);
+    m_midiCombo->setMinimumWidth(125);
     connect(m_midiCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onMidiDeviceChanged);
-    topBar->addWidget(m_midiCombo);
+    topRow1->addWidget(m_midiCombo);
 
-    topBar->addWidget(new QLabel("Clock:", this));
+    topRow1->addWidget(new QLabel("Clock:", this));
     m_clockCombo = new QComboBox(this);
-    m_clockCombo->setMinimumWidth(130);
+    m_clockCombo->setMinimumWidth(125);
     connect(m_clockCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onClockDeviceChanged);
-    topBar->addWidget(m_clockCombo);
+    topRow1->addWidget(m_clockCombo);
 
-    topBar->addWidget(new QLabel("Audio:", this));
+    topRow1->addWidget(new QLabel("Audio:", this));
     m_audioCombo = new QComboBox(this);
     m_audioCombo->setMinimumWidth(110);
     connect(m_audioCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onAudioSourceChanged);
-    topBar->addWidget(m_audioCombo);
+    topRow1->addWidget(m_audioCombo);
 
     m_refreshBtn = new QPushButton("↻", this);
     m_refreshBtn->setFixedWidth(26);
-    m_refreshBtn->setToolTip("MIDI / Audio eszközök frissítése");
+    m_refreshBtn->setToolTip("Forrás / MIDI / Audio eszközök frissítése");
     connect(m_refreshBtn, &QPushButton::clicked, this, &Lpd8Dock::onRefreshDevicesClicked);
-    topBar->addWidget(m_refreshBtn);
+    topRow1->addWidget(m_refreshBtn);
+    topRow1->addStretch();
+    root->addLayout(topRow1);
+
+    auto *topBar = new QHBoxLayout();
+    topBar->setSpacing(6);
 
     m_audioMeter = new QProgressBar(this);
     m_audioMeter->setRange(0, 100);
@@ -639,6 +653,38 @@ void Lpd8Dock::setupUi()
     root->addWidget(chassis);
 }
 
+void Lpd8Dock::populateFilterCombo()
+{
+    if (!m_targetFilterCombo)
+        return;
+
+    m_updatingFromEngine = true;
+    m_targetFilterCombo->clear();
+
+    auto instances = filter::listFilterInstances();
+    auto *activeCtx = filter::getActiveFilterContext();
+
+    if (instances.empty()) {
+        m_targetFilterCombo->addItem("-- Nincs szűrő --", QVariant::fromValue(static_cast<quintptr>(0)));
+    } else {
+        int selIdx = -1;
+        for (size_t i = 0; i < instances.size(); ++i) {
+            const auto &inst = instances[i];
+            QString txt = QString("%1 %2")
+                              .arg(inst.parentActive ? "●" : "○")
+                              .arg(QString::fromUtf8(inst.label.c_str()));
+            m_targetFilterCombo->addItem(txt, QVariant::fromValue(reinterpret_cast<quintptr>(inst.ctx)));
+            if (inst.ctx == activeCtx) {
+                selIdx = static_cast<int>(i);
+            }
+        }
+        if (selIdx >= 0) {
+            m_targetFilterCombo->setCurrentIndex(selIdx);
+        }
+    }
+    m_updatingFromEngine = false;
+}
+
 void Lpd8Dock::populateDeviceCombos()
 {
     m_updatingFromEngine = true;
@@ -677,7 +723,30 @@ void Lpd8Dock::populateDeviceCombos()
 
 void Lpd8Dock::onRefreshDevicesClicked()
 {
+    populateFilterCombo();
     populateDeviceCombos();
+}
+
+void Lpd8Dock::onTargetFilterChanged(int comboIndex)
+{
+    if (m_updatingFromEngine || comboIndex < 0)
+        return;
+
+    quintptr ptrVal = m_targetFilterCombo->itemData(comboIndex).value<quintptr>();
+    if (ptrVal == 0)
+        return;
+
+    auto instances = filter::listFilterInstances();
+    for (const auto &inst : instances) {
+        if (reinterpret_cast<quintptr>(inst.ctx) == ptrVal) {
+            filter::setActiveFilterContext(inst.ctx, true);
+            m_lastFilterCtx = inst.ctx;
+            m_autoConnectTried = false;
+            populateDeviceCombos();
+            updatePadAndKnobVisuals();
+            break;
+        }
+    }
 }
 
 void Lpd8Dock::onMidiDeviceChanged(int comboIndex)
@@ -962,9 +1031,24 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
 void Lpd8Dock::onSyncTimer()
 {
     auto *ctx = filter::getActiveFilterContext();
+    auto instances = filter::listFilterInstances();
+
+    QString filterListKey = QString::number(reinterpret_cast<quintptr>(ctx));
+    for (const auto &inst : instances) {
+        filterListKey += QString("|%1:%2:%3")
+                             .arg(reinterpret_cast<quintptr>(inst.ctx))
+                             .arg(inst.parentActive ? 1 : 0)
+                             .arg(QString::fromUtf8(inst.label.c_str()));
+    }
+    if (filterListKey != m_prevFilterListKey) {
+        m_prevFilterListKey = filterListKey;
+        populateFilterCombo();
+    }
+
     if (ctx != m_lastFilterCtx) {
         m_lastFilterCtx = ctx;
-        if (ctx && ctx->midiEngine.currentDeviceIndex() < 0 && !m_autoConnectTried) {
+        m_autoConnectTried = false;
+        if (ctx && ctx->midiEngine.currentDeviceIndex() < 0 && ctx->midiDeviceName != "__none__" && !m_autoConnectTried) {
             m_autoConnectTried = true;
             int autoDev = midi::MidiEngine::findLpd8DeviceIndex();
             if (autoDev >= 0) {
