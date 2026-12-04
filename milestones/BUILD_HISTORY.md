@@ -74,3 +74,7 @@
   - `K6 Hue` (`0°..360°`, alap `0°`): teljes színskála forgatás az effekt kimenetén.
   - `K7 Sat` (`0%..200%`, alap `100%`): `0%` = Fekete-fehér Mono, `100%` = Eredeti, `200%` = Neon túlszaturált.
   - `K8 Vignette` (`0%..100%`, alap `0%`): feketébe sötétítő klub-reflektor keret a széleken.
+
+## [v0.5.4-alpha] — 2026-12-04 — Kaleidoscope 2-Slice Minimum & Symmetric `K8 Twist`
+- **Kaleidoszkóp (`effect_id == 0`):** A szeletszám-tartomány leengedve **`2` tükörszeletig** (`2..16` tükörszelet, `1..8` tükörciklus sima átmenettel).
+- **`K8 Twist` (`rhythm_fx_chain.effect`, `lpd8_dock.cpp`):** A `Vignette` lecserélve körszimmetrikus `16:9` arányhelyes spirál csavarásra (`fx_mask` -> előzetes `eval_in.uv` spirál forgatás széleken sima `smoothstep` kifuttatással), így bármelyik effekten — a Kaleidoszkópon is szimmetrikusan — gyönyörű spirál húzható rá.

@@ -74,10 +74,10 @@ float3 hsv2rgb(float3 c)
     return c.z * lerp(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
-float2 kaleidoUV(float2 center, float r, float raw_a, float pairs, float2 pan, float aspect)
+float2 kaleidoUV(float2 center, float r, float raw_a, float repeats, float2 pan, float aspect)
 {
     const float PI = 3.14159265;
-    float seg = (2.0 * PI) / (2.0 * pairs);
+    float seg = (2.0 * PI) / repeats;
     float u = frac(raw_a / seg + 100.0);
     float fold = 1.0 - abs(2.0 * u - 1.0);
     float a = (fold - 0.5) * (seg * 0.5);
@@ -93,13 +93,13 @@ float4 PS_Eval(VertData v_in)
     float2 center = float2(0.5, 0.5);
     const float PI = 3.14159265;
 
-    // 0: Kaleidoscope (P1=Slices, P2=Zoom, P3=X Pan, P4=Y Pan; periodic mirror-wrapped XY)
+    // 0: Kaleidoscope (P1=Slices 2..16, P2=Zoom, P3=X Pan, P4=Y Pan; periodic mirror-wrapped XY)
     if (effect_id == 0) {
         float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
-        float pair_f = 1.0 + clamp(p1, 0.0, 1.0) * 7.0; // 1..8 pairs => 2..16 mirror petals
-        float pair_lo = floor(pair_f);
-        float pair_hi = min(8.0, pair_lo + 1.0);
-        float pair_mix = smoothstep(0.0, 1.0, frac(pair_f));
+        float rep_f = 1.0 + clamp(p1, 0.0, 1.0) * 7.0; // 1..8 repeats => 2..16 mirror slices
+        float rep_lo = floor(rep_f);
+        float rep_hi = min(8.0, rep_lo + 1.0);
+        float rep_mix = smoothstep(0.0, 1.0, frac(rep_f));
 
         float zoom = lerp(0.35, 2.8, clamp(p2, 0.0, 1.0));
         float2 pan = (float2(p3, p4) - 0.5) * 2.0; // Period 2.0 under mirror wrap => 0.0 == 1.0
@@ -108,13 +108,13 @@ float4 PS_Eval(VertData v_in)
         float r = length(d);
         float raw_a = (r > 1.0e-6) ? atan2(d.y, d.x) : 0.0;
 
-        float2 kuv_lo = kaleidoUV(center, r, raw_a, pair_lo, pan, aspect);
+        float2 kuv_lo = kaleidoUV(center, r, raw_a, rep_lo, pan, aspect);
         float4 col_lo = image.Sample(wrapSampler, kuv_lo);
-        if (pair_mix < 0.001)
+        if (rep_mix < 0.001)
             return col_lo;
-        float2 kuv_hi = kaleidoUV(center, r, raw_a, pair_hi, pan, aspect);
+        float2 kuv_hi = kaleidoUV(center, r, raw_a, rep_hi, pan, aspect);
         float4 col_hi = image.Sample(wrapSampler, kuv_hi);
-        return lerp(col_lo, col_hi, pair_mix);
+        return lerp(col_lo, col_hi, rep_mix);
     }
 
     // 1: Fisheye / Barrel Distortion
@@ -360,7 +360,20 @@ float4 PS_Eval(VertData v_in)
 float4 PSMain(VertData v_in) : TARGET
 {
     float4 orig = image.Sample(textureSampler, v_in.uv);
-    float4 fx = PS_Eval(v_in);
+
+    // K8 (fx_mask): Symmetric Radial Twist / Swirl before effect evaluation
+    VertData eval_in = v_in;
+    if (fx_mask > 0.001) {
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float2 centered = (v_in.uv - float2(0.5, 0.5)) * float2(aspect, 1.0);
+        float rad = length(centered);
+        float falloff = smoothstep(0.90, 0.0, rad);
+        float twistAngle = fx_mask * 6.2831853 * falloff;
+        centered = rotate2D(centered, twistAngle);
+        eval_in.uv = float2(0.5, 0.5) + centered / float2(aspect, 1.0);
+    }
+
+    float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
     // K6 (fx_add_glow): Hue Shift 0..360 deg (0.0 and 1.0 are unchanged)
@@ -375,14 +388,6 @@ float4 PSMain(VertData v_in) : TARGET
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
-    }
-
-    // K8 (fx_mask): Dark Vignette (0.0 = none, 1.0 = spotlight into black)
-    if (fx_mask > 0.001) {
-        float d = length(v_in.uv - float2(0.5, 0.5)) * 1.4142135;
-        float radius = lerp(1.20, 0.30, saturate(fx_mask));
-        float vig = 1.0 - smoothstep(radius * 0.38, radius, d);
-        fxCol *= vig;
     }
 
     // K5 (wet_dry): Original vs Effected output mix
