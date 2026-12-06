@@ -1076,6 +1076,16 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
             float kCon = (normVal <= 0.5f) ? (0.25f + normVal * 1.5f) : (1.0f + (normVal - 0.5f) * 4.4f);
             return QString("%1x").arg(static_cast<double>(kCon), 0, 'f', 2);
         }
+        if (desc.id == 13 && pName == "Rács Szög") {
+            return QString("%1°").arg(qRound((normVal - 0.5f) * 180.0f));
+        }
+        if (desc.id == 13 && pName == "Rács Mód") {
+            static const char *kHalftoneModes[4] = {"Kör", "LED Fal", "Nyomda", "Gyémánt"};
+            int modeIdx = static_cast<int>(normVal * 3.999f);
+            if (modeIdx < 0) modeIdx = 0;
+            else if (modeIdx > 3) modeIdx = 3;
+            return QString::fromUtf8(kHalftoneModes[modeIdx]);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

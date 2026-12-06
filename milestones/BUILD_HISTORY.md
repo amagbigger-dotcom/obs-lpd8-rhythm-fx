@@ -195,3 +195,9 @@
 - **`13. Színeltolás & Neon` finomítás (`effect_id == 12`):**
   - **`K7 Neon Bloom` felerősítve:** 3 gyűrűs 12-tap széles körkörös fényudvar (`0.005..0.062` UV sugár, `16:9` aránykorrekcióval), mintánkénti `max(R,G,B)` küszöbkiemeléssel, így vékony élek és telített színek körül is erősen izzik.
   - **`K8 Luma Cut` → `K8 Kontraszt` (`B verzió`):** `0.25x..3.20x` (`50% = 1.00x` semleges); a közös `Luma Cut` levéve róla.
+
+## [v0.8.3-alpha] - 2026-12-06
+- **`14. Halftone & Dot Matrix` teljes újraírás (`effect_id == 13`, `A variáns`):**
+  - **Valódi `16:9` aránykorrekció + cellaközpontú mintavétel + anti-aliasing:** Többé nincsenek ellipszisbe nyújtott vagy recésen félbevágott pöttyök.
+  - **`K4 Rács Mód` (4 mód):** `Kör` (nyomdai halftone), `LED Fal` (R-G-B alpixeles óriás LED kijelző), `Nyomda` (eltérő szögű R/G/B/CMY rozetta-pontrácsok), `Gyémánt` (45°-os rasztermátrix).
+  - **`K1 Pontméret`, `K2 Kontraszt`, `K3 Rács Szög` (`-90°..+90°`), `K6 Szín / Mono`, `K7 Ragyogás`, `K8 Papír / Inverz`:** Fekete LED alap és krémszínű papíron sötét nyomdai képregény-tinta közötti átmenet; a közös `Hue / Sat / Luma Cut` teljesen levéve róla.
