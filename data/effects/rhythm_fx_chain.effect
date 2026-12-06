@@ -387,20 +387,7 @@ float4 PS_Eval(VertData v_in)
 float4 PSMain(VertData v_in) : TARGET
 {
     float4 orig = image.Sample(textureSampler, v_in.uv);
-
-    // K8 (fx_mask): Symmetric Radial Twist / Swirl before effect evaluation
-    VertData eval_in = v_in;
-    if (fx_mask > 0.001) {
-        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
-        float2 centered = (v_in.uv - float2(0.5, 0.5)) * float2(aspect, 1.0);
-        float rad = length(centered);
-        float falloff = smoothstep(0.90, 0.0, rad);
-        float twistAngle = fx_mask * 6.2831853 * falloff;
-        centered = rotate2D(centered, twistAngle);
-        eval_in.uv = float2(0.5, 0.5) + centered / float2(aspect, 1.0);
-    }
-
-    float4 fx = PS_Eval(eval_in);
+    float4 fx = PS_Eval(v_in);
     float3 fxCol = fx.rgb;
 
     // K6 (fx_add_glow): Hue Shift 0..360 deg (0.0 and 1.0 are unchanged)
@@ -417,9 +404,21 @@ float4 PSMain(VertData v_in) : TARGET
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
+    // K8 (fx_mask): Luma Cut (0.0 = off, 1.0 = cut dark/midtones to transparent alpha)
+    float fxAlpha = fx.a;
+    if (fx_mask > 0.001) {
+        float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
+        float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
+        float keyVal = luma * 0.5 + maxC * 0.5;
+        float cutoff = saturate(fx_mask) * 0.92;
+        float feather = 0.08 + 0.05 * (1.0 - saturate(fx_mask));
+        float alphaMask = smoothstep(max(0.0, cutoff - feather), min(1.0, cutoff + feather * 0.5), keyVal);
+        fxAlpha *= alphaMask;
+    }
+
     // K5 (wet_dry): Original vs Effected output mix
     float mixAmt = saturate(wet_dry);
-    return float4(lerp(orig.rgb, fxCol, mixAmt), lerp(orig.a, fx.a, mixAmt));
+    return float4(lerp(orig.rgb, fxCol, mixAmt), lerp(orig.a, fxAlpha, mixAmt));
 }
 
 float4 PSBlend(VertData v_in) : TARGET

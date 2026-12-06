@@ -752,6 +752,8 @@ gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
                 break;
             gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
             gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
+            gs_blend_state_push();
+            gs_enable_blending(false);
         }
 
         float wetDry = params[slotIdx][4] * fades[slotIdx];
@@ -777,6 +779,7 @@ gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
         }
 
         if (rtTarget) {
+            gs_blend_state_pop();
             gs_texrender_end(rtTarget);
             currentTex = gs_texrender_get_texture(rtTarget);
             if (!isLastPass) {

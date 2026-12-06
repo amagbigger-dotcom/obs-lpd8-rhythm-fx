@@ -85,3 +85,7 @@
   - **Kifordulásmentes optikai görbe (`P1 Torzítás`):** `50%` = sík (semleges), `>50%` = domború gömb Halszem (`pow`), `<50%` = tiszta homorú Pincushion (`atan` arányos görbe) — már sosem fordul ki negatívba.
   - **`P2 Zoom` (`0.43×..2.3×`, `50% = 1.0×`)** és **`P3 Kromatika`** radiális optikai lencse-színszórással (`Mirror` szélekkel, `Clamp` csíkozódás nélkül).
   - **`P4 Lencse Keret`:** A hibás középpont-eltolás helyett `0%`-on végtelenített `Mirror` szél, feljebb húzva pedig klasszikus kerek 8 mm-es halszem-objektív fekete perem.
+
+## [v0.5.6-alpha] — 2026-12-06 — `K8 Luma Cut` Transparency Keying
+- **`K8 Luma Cut` (`rhythm_fx_chain.effect`, `lpd8_dock.cpp`):** A `Twist` helyére lágy élű fényerő-/neon-alapú átlátszósági vágás (`Luma Cut`, `0%..100%`) került. A fekete/sötét részeket fokozatosan alpha `0`-ra vágja, így az alatta lévő OBS források/jelenetek átütnek rajta.
+- **Több-passos alpha megőrzés (`rhythm_filter.cpp`):** A köztes `rtTarget` render passokban kikapcsolva a double-blending (`gs_enable_blending(false)`), így a `Luma Cut` alpha csatornája sértetlenül átjut a 4 slotos effektláncon és a `Morph` átúszáson is.

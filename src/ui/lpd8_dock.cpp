@@ -1339,7 +1339,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
             else if (k == 4) lbl = "K5 Wet/Dry";
             else if (k == 5) lbl = "K6 Hue";
             else if (k == 6) lbl = "K7 Sat";
-            else lbl = "K8 Twist";
+            else lbl = "K8 Luma Cut";
         } else {
             static const char *lfoParamNames[8] = {
                 "K1 Depth", "K2 Wave", "K3 Div", "K4 Phase",

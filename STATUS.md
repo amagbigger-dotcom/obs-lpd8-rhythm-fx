@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.5-alpha` (Újraírt `16:9` arányhelyes Halszemoptika: nem fordul ki negatívba, `Mirror` csíkozódásmentes szélek, radiális kromatika, opcionális `P4 Lencse Keret`)
+- **Verzió:** `v0.5.6-alpha` (`K8 Luma Cut` átlátszó fekete-kivágás több-passos alpha megőrzéssel, `v0.5.5` arányhelyes Halszemoptika mellett)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
