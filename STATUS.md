@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.8.0-alpha` (`12. Tunnel / Végtelen Zoom` teljes újraírás: Hibrid `Droste` végtelen zoom folyosó + 3 varratmentes 3D alagút forma `Kör / Négyzet / Prizma`, `K6 Auto Repülés`, `K7 Mélység Köd`, `K8 Áttetsző / RGB`)
+- **Verzió:** `v0.8.1-alpha` (`13. Színeltolás & Neon` teljes újraírás: `A` variáns `Normál / Duotone / Thermal / Acid` paletták, `K3 Acid Solarize`, `K6 Posterize`, `K7 8-tap Neon Bloom`, `K8 Luma Cut`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

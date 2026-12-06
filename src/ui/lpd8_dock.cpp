@@ -1058,6 +1058,20 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
             int pct = qRound((normVal - 0.5f) * 200.0f);
             return (std::abs(normVal - 0.5f) <= 0.025f) ? QString("0% (Áll)") : QString("%1%2%").arg(pct > 0 ? "+" : "").arg(pct);
         }
+        if (desc.id == 12 && pName == "Hue Forgatás") {
+            return QString("%1°").arg(qRound(normVal * 360.0f));
+        }
+        if (desc.id == 12 && pName == "Telítettség") {
+            float satPct = (normVal <= 0.5f) ? (normVal * 200.0f) : (100.0f + (normVal - 0.5f) * 300.0f);
+            return QString("%1%").arg(qRound(satPct));
+        }
+        if (desc.id == 12 && pName == "Szín Mód") {
+            static const char *kColorModes[4] = {"Normál", "Duotone", "Thermal", "Acid"};
+            int modeIdx = static_cast<int>(normVal * 3.999f);
+            if (modeIdx < 0) modeIdx = 0;
+            else if (modeIdx > 3) modeIdx = 3;
+            return QString::fromUtf8(kColorModes[modeIdx]);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

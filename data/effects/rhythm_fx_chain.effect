@@ -87,6 +87,41 @@ float2 kaleidoUV(float2 center, float r, float raw_a, float repeats, float2 pan,
     return 1.0 - abs(frac(raw_uv * 0.5) * 2.0 - 1.0);
 }
 
+float3 evalNeonPalette(float3 c, float hueShift, float satScale, int mode)
+{
+    float luma = dot(c, float3(0.299, 0.587, 0.114));
+    float3 hsv = rgb2hsv(c);
+
+    if (mode == 0) {
+        hsv.x = frac(hsv.x + hueShift);
+        hsv.y = saturate(hsv.y * satScale);
+        return hsv2rgb(hsv);
+    }
+    if (mode == 1) {
+        float3 duoDark = hsv2rgb(float3(frac(hueShift + 0.72), saturate(0.95 * min(satScale, 1.3)), 1.0));
+        float3 duoBright = hsv2rgb(float3(frac(hueShift + 0.12), saturate(0.85 * min(satScale, 1.3)), 1.0));
+        float tL = saturate(luma * 1.25);
+        float3 duo = lerp(
+            duoDark * smoothstep(0.02, 0.40, tL),
+            lerp(duoDark, duoBright, smoothstep(0.28, 0.88, tL)),
+            smoothstep(0.20, 0.62, tL)
+        );
+        return lerp(duo, float3(1.0, 1.0, 1.0), smoothstep(0.84, 1.0, tL) * 0.45);
+    }
+    if (mode == 2) {
+        float tL = saturate(luma * 1.15);
+        float thHue = frac(hueShift + lerp(0.70, 0.08, tL));
+        float thSat = saturate(lerp(0.95, 0.35, smoothstep(0.80, 1.0, tL)) * min(satScale, 1.4));
+        float thVal = smoothstep(0.02, 0.24, tL);
+        return hsv2rgb(float3(thHue, thSat, thVal));
+    }
+    // Mode 3: Acid Isophote Rainbow Contours
+    float acidHue = frac(hueShift + luma * 2.25 + hsv.x * 0.35);
+    float acidSat = saturate(max(0.75, hsv.y) * satScale);
+    float acidVal = saturate(0.10 + 0.95 * smoothstep(0.04, 0.85, luma));
+    return hsv2rgb(float3(acidHue, acidSat, acidVal));
+}
+
 float4 PS_Eval(VertData v_in)
 {
     float2 uv = v_in.uv;
@@ -877,19 +912,53 @@ float4 PS_Eval(VertData v_in)
         }
     }
 
-    // 12: Hue Shift & Solarize
+    // 12: Hue Shift & Neon Palette (Psychedelic Neon, Solarize, Posterize, Neon Bloom)
     if (effect_id == 12) {
         float4 col = image.Sample(textureSampler, uv);
-        float3 hsv = rgb2hsv(col.rgb);
-        hsv.x = frac(hsv.x + p1);
-        hsv.y = saturate(hsv.y * (p2 * 2.0));
-        float3 rgb = hsv2rgb(hsv);
-        if (p3 > 0.01) {
-            float thresh = 1.0 - p3 * 0.85;
-            rgb = lerp(rgb, abs(rgb - thresh) / max(thresh, 0.05), p3);
+        float hueShift = p1;
+        float satScale = (p2 <= 0.5) ? (p2 * 2.0) : lerp(1.0, 2.5, (p2 - 0.5) * 2.0);
+        int cMode = (int)floor(saturate(p4) * 3.999);
+
+        float3 rgb = evalNeonPalette(col.rgb, hueShift, satScale, cMode);
+
+        // K3 (p3): Psychedelic Acid Solarize wave
+        float sol = saturate(p3);
+        if (sol > 0.005) {
+            float waveFreq = lerp(1.0, 3.8, sol);
+            float3 acid = 0.5 - 0.5 * cos(rgb * (PI * waveFreq));
+            rgb = lerp(rgb, acid, saturate(sol * 1.35));
         }
-        float contrast = lerp(0.5, 2.2, p4);
-        rgb = (rgb - 0.5) * contrast + 0.5;
+
+        // K6 (fx_add_glow): Posterize (pop-art / comic color steps)
+        float post = saturate(fx_add_glow);
+        if (post > 0.005) {
+            float levels = lerp(24.0, 2.5, sqrt(post));
+            float3 qRgb = floor(rgb * levels + 0.5) / levels;
+            rgb = lerp(rgb, qRgb, smoothstep(0.0, 0.08, post));
+        }
+
+        // K7 (fx_boost): 8-tap Neon Bloom halo + contrast punch
+        float bloom = saturate(fx_boost);
+        if (bloom > 0.005) {
+            float2 px = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? texel_size : float2(1.0 / 1920.0, 1.0 / 1080.0);
+            float2 r1 = px * lerp(3.0, 7.0, bloom);
+            float2 r2 = px * lerp(8.0, 18.0, bloom);
+            float3 bSum = float3(0.0, 0.0, 0.0);
+            bSum += image.Sample(textureSampler, uv + float2( r1.x,  0.0)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2(-r1.x,  0.0)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2( 0.0,  r1.y)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2( 0.0, -r1.y)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2( r2.x,  r2.y)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2(-r2.x,  r2.y)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2( r2.x, -r2.y)).rgb;
+            bSum += image.Sample(textureSampler, uv + float2(-r2.x, -r2.y)).rgb;
+            float3 bAvg = bSum * 0.125;
+            float bLuma = dot(bAvg, float3(0.299, 0.587, 0.114));
+            float3 neonGlow = evalNeonPalette(bAvg, hueShift, satScale, cMode) * smoothstep(0.22, 0.80, bLuma);
+            rgb = saturate((rgb - 0.5) * (1.0 + bloom * 0.45) + 0.5);
+            rgb = saturate(rgb + neonGlow * (bloom * 1.15));
+        }
+
         return float4(saturate(rgb), col.a);
     }
 
@@ -959,20 +1028,20 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..12 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..13 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04..12)
+    // Per-effect K8 = Luma Cut (kept on 02, 13..16; skipped on 01, 03, 04..12)
     float fxAlpha = fx.a;
     if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
