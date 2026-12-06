@@ -128,3 +128,9 @@
 
 ## [v0.6.6-alpha] — 2026-12-06 — `05. Pixelate` `K8 3D Csempe` Bevel
 - **`05. Pixelate & Mozaik` (`effect_id == 4`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):** Az `RGB Diódák` helyére bekerült a **`K8 3D Csempe`** (domborított üvegmozaik csúcsfény + árnyékél, amely követi a négyzetes és lekerekített csempeformát is).
+
+## [v0.6.7-alpha] — 2026-12-06 — `06. RGB Eltolás` Rewrite with Custom `K6–K8`
+- **`06. RGB Eltolás` (`effect_id == 5`, `rhythm_fx_chain.effect`, `effect_registry.cpp`, `lpd8_dock.cpp`):**
+  - Kijavítva a `16:9` képarány, a szélső `Clamp` csíkozás (`Mirror`), és a csatorna-kioltó `cos(phase+1.0)` hiba.
+  - **`K1 Távolság`**, **`K2 Szög` (`0°..360°`)**, **`K3 Radiális Split`**, **`K4 3-Irányú`** (kétirányú `R ↔ B` vagy 120°-os R-G-B csillag).
+  - **`K6 Sávos Split`** (ütemre/sávonként váltakozó irányú RGB törés), **`K7 Közép ↔ Szél`** (középponti élesség vagy fókusz), **`K8 Szivárvány Trail`** (multi-tap prizma fénycsóva); a `Hue / Sat / Luma Cut` levéve róla.

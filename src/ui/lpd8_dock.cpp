@@ -1016,7 +1016,7 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
         const auto &desc = filter::EffectRegistry::getEffect(
             ctx->lpd8.program(progIdx).slotEffectId[s].load(std::memory_order_acquire));
         QString pName = QString::fromUtf8(desc.paramNames[knobIdx]);
-        if (pName == "Hue") {
+        if (pName == "Hue" || pName == "Szög") {
             return QString("%1°").arg(qRound(normVal * 360.0f));
         }
         if (pName == "Sat") {
