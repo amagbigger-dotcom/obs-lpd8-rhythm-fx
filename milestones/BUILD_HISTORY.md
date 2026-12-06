@@ -150,3 +150,9 @@
   - **16:9 aránykorrekció:** Az örvény most valódi körként csavarodik és nem nyúlik el ellipszissé (`16:9`), `K1 Csavarás` fokban (`-720°..+720°`), `K2 Hatósugár` (`0.15..1.45`).
   - **`K3 Beszívás` (`50% = 0`), `K4 Spirál Karok` (4 karú hullámos örvény-torzítás):** Valódi szívó/domborító örvénydinamika és szinuszos spirálkarok.
   - **`K6 Kromatika`, `K7 Zoom`, `K8 Fekete Lyuk`:** Örvényzónán belüli RGB kromatikus diszperzió, független zoom (`0.43x..2.3x`) és eseményhorizontos fekete lyuk izzó peremgyűrűvel; a közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.7.1-alpha] - 2026-12-06
+- **`09. Tükör & Szimmetria` teljes újraírás (`effect_id == 8`):**
+  - **6 tiszta szimmetria-mód (`K1 Tükörmód`):** Bal→Jobb, Jobb→Bal, Felső→Alsó, Alsó→Felső, Quad 4x, és `16:9` aránykorrigált 45°-os Gyémánt 8x szimmetria.
+  - **Pre-mirror transzformációk:** `K2 Eltolás` (tükörtengelyekre merőleges irányított pan), `K3 Forgatás` (`-180°..+180°`, `50% = 0°`), `K4 Zoom` (`50% = 1.0x`, `0.35x..2.5x`).
+  - **A variáns (`K6–K8`):** `K6 Csempe` (`1.0x..4.0x` varratmentes ping-pong tükörháló), `K7 Kromatika` (prizma RGB szórás), `K8 Tükör Inverz` (váltakozó tükrözött felek/szeletek negatív inverziója); a közös `Hue / Sat / Luma Cut` levéve róla.

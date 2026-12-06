@@ -1025,6 +1025,17 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
         if (pName == "Csavarás") {
             return QString("%1°").arg(qRound((normVal - 0.5f) * 1440.0f));
         }
+        if (desc.id == 8 && pName == "Tükörmód") {
+            static const char *kMirrorModes[6] = {"Bal>Jobb", "Jobb>Bal", "Fel>Le", "Le>Fel", "Quad 4x", "Gyémánt"};
+            int modeIdx = qBound(0, static_cast<int>(normVal * 5.999f), 5);
+            return QString::fromUtf8(kMirrorModes[modeIdx]);
+        }
+        if (desc.id == 8 && pName == "Forgatás") {
+            return QString("%1°").arg(qRound((normVal - 0.5f) * 360.0f));
+        }
+        if (desc.id == 8 && pName == "Csempe") {
+            return QString("%1x").arg(1.0 + static_cast<double>(normVal) * 3.0, 0, 'f', 1);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

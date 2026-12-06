@@ -455,22 +455,89 @@ float4 PS_Eval(VertData v_in)
 
     // 8: Quad Mirror & Symmetry
     if (effect_id == 8) {
-        float2 muv = uv;
-        if (p1 < 0.25) {
-            muv.x = abs(muv.x - 0.5) + 0.5;
-        } else if (p1 < 0.5) {
-            muv.y = abs(muv.y - 0.5) + 0.5;
-        } else if (p1 < 0.75) {
-            muv = abs(muv - 0.5) * 2.0;
-        } else {
-            muv = abs(muv - 0.5) * 2.0;
-            if (muv.x > muv.y) muv = muv.yx;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+
+        // K6 (fx_add_glow): Mirror tile grid (1x..4x seamless triangle mirror wrap)
+        float tiles = lerp(1.0, 4.0, saturate(fx_add_glow));
+        float2 tuv = uv;
+        if (tiles > 1.001) {
+            float2 tileUV = (uv - center) * tiles + center;
+            tuv = 1.0 - abs(frac(tileUV * 0.5) * 2.0 - 1.0);
         }
-        float2 pan = (float2(p2, p2) - 0.5) * 0.5;
-        float ang = p3 * 2.0 * PI;
-        float scale = lerp(0.5, 2.0, p4);
-        muv = center + rotate2D((muv - center) / scale, ang) + pan;
-        return image.Sample(wrapSampler, muv);
+
+        // K1 (p1): 6 symmetry modes (Bal->Jobb, Jobb->Bal, Fel->Le, Le->Fel, Quad 4x, Gyemant 8x)
+        int mode = (int)floor(saturate(p1) * 5.999);
+        float2 d = tuv - center;
+        float flipMask = 0.0;
+
+        if (mode == 0) {
+            flipMask = step(0.0, d.x);
+            d.x = -abs(d.x);
+        } else if (mode == 1) {
+            flipMask = step(d.x, 0.0);
+            d.x = abs(d.x);
+        } else if (mode == 2) {
+            flipMask = step(0.0, d.y);
+            d.y = -abs(d.y);
+        } else if (mode == 3) {
+            flipMask = step(d.y, 0.0);
+            d.y = abs(d.y);
+        } else if (mode == 4) {
+            float fx_h = step(0.0, d.x);
+            float fy_h = step(0.0, d.y);
+            flipMask = abs(fx_h - fy_h);
+            d = abs(d);
+        } else {
+            float2 ca = float2(d.x * aspect, d.y);
+            float fx_h = step(0.0, ca.x);
+            float fy_h = step(0.0, ca.y);
+            ca = abs(ca);
+            float diag_h = step(ca.x, ca.y);
+            if (ca.x < ca.y) {
+                ca = ca.yx;
+            }
+            flipMask = abs(fmod(fx_h + fy_h + diag_h, 2.0));
+            d = float2(ca.x / aspect, ca.y);
+        }
+
+        // K4 (p4): Zoom (50% = 1.0x, 0.35x..2.5x), K3 (p3): Pre-mirror rotation (-180..+180 deg)
+        float zoom = (p4 < 0.5) ? lerp(0.35, 1.0, p4 * 2.0) : lerp(1.0, 2.5, (p4 - 0.5) * 2.0);
+        float ang = (p3 - 0.5) * 2.0 * PI;
+        float2 da = float2(d.x * aspect, d.y);
+        da = rotate2D(da / max(zoom, 0.05), ang);
+        float2 muv = center + float2(da.x / aspect, da.y);
+
+        // K2 (p2): Pan perpendicular to active symmetry axes (50% = 0)
+        float panOffset = (p2 - 0.5) * 1.2;
+        if (mode <= 1) {
+            muv.x += panOffset;
+        } else if (mode <= 3) {
+            muv.y += panOffset;
+        } else {
+            muv += float2(panOffset, panOffset) * 0.7071;
+        }
+
+        // K7 (fx_boost): Prism Chromatic dispersion
+        float chromaAmt = saturate(fx_boost) * 0.035;
+        float4 col;
+        if (chromaAmt > 0.0005) {
+            float cLen = length(da);
+            float2 cDir = (cLen > 1.0e-4) ? (da / cLen) : float2(1.0, 0.0);
+            float2 cOff = float2(cDir.x / aspect, cDir.y) * chromaAmt * (0.35 + cLen * 1.4);
+            col.r = image.Sample(wrapSampler, muv + cOff).r;
+            col.g = image.Sample(wrapSampler, muv).g;
+            col.b = image.Sample(wrapSampler, muv - cOff).b;
+            col.a = image.Sample(wrapSampler, muv).a;
+        } else {
+            col = image.Sample(wrapSampler, muv);
+        }
+
+        // K8 (fx_mask): Mirror Parity Invert
+        float invAmt = saturate(fx_mask) * flipMask;
+        if (invAmt > 0.001) {
+            col.rgb = lerp(col.rgb, 1.0 - col.rgb, invAmt);
+        }
+        return saturate(col);
     }
 
     // 9: Beat Zoom & Camera Shake
@@ -606,22 +673,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..08 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..09 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08, 09)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

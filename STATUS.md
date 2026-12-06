@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.7.0-alpha` (`08. Örvény (Swirl)` újraírva: 16:9 aránykorrekció, `K3 Beszívás`, `K4 Spirál Karok`, `K6 Kromatika`, `K7 Zoom`, `K8 Fekete Lyuk`)
+- **Verzió:** `v0.7.1-alpha` (`09. Tükör & Szimmetria` újraírva: 6 szimmetria-mód, 16:9 korrekció, zökkenőmentes ping-pong wrap, `K6 Csempe`, `K7 Kromatika`, `K8 Tükör Inverz`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
