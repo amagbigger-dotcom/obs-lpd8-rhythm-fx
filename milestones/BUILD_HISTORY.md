@@ -156,3 +156,7 @@
   - **6 tiszta szimmetria-mód (`K1 Tükörmód`):** Bal→Jobb, Jobb→Bal, Felső→Alsó, Alsó→Felső, Quad 4x, és `16:9` aránykorrigált 45°-os Gyémánt 8x szimmetria.
   - **Pre-mirror transzformációk:** `K2 Eltolás` (tükörtengelyekre merőleges irányított pan), `K3 Forgatás` (`-180°..+180°`, `50% = 0°`), `K4 Zoom` (`50% = 1.0x`, `0.35x..2.5x`).
   - **A variáns (`K6–K8`):** `K6 Csempe` (`1.0x..4.0x` varratmentes ping-pong tükörháló), `K7 Kromatika` (prizma RGB szórás), `K8 Tükör Inverz` (váltakozó tükrözött felek/szeletek negatív inverziója); a közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.7.2-alpha] - 2026-12-06
+- **Crash hotfix (`src/ui/lpd8_dock.cpp`):**
+  - A `09. Tükör & Szimmetria` kiválasztásakor fellépő `0xc0000005` hozzáférés-megsértés javítva: a `formatKnobDisplay`-ben használt `qBound(0, static_cast<int>(...), 5)` rvalue referencia-hiba (dangling reference UB MSVC `/O2` alatt) lecserélve egyszerű érték szerinti határvizsgálatra.

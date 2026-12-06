@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.7.1-alpha` (`09. Tükör & Szimmetria` újraírva: 6 szimmetria-mód, 16:9 korrekció, zökkenőmentes ping-pong wrap, `K6 Csempe`, `K7 Kromatika`, `K8 Tükör Inverz`)
+- **Verzió:** `v0.7.2-alpha` (Hotfix: `09. Tükör & Szimmetria` UI crash javítva — `qBound` rvalue referencia UB cserélve érték szerinti korlátozásra)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
