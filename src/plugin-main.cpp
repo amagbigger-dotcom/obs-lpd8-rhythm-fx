@@ -14,7 +14,7 @@ bool obs_module_load(void)
 {
     obs_rhythm_fx::filter::registerRhythmFilter();
     obs_rhythm_fx::ui::registerLpd8Dock();
-    blog(LOG_INFO, "[obs-lpd8-rhythm-fx] Plugin loaded successfully (v0.6.7).");
+    blog(LOG_INFO, "[obs-lpd8-rhythm-fx] Plugin loaded successfully (v0.6.8).");
     return true;
 }
 

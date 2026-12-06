@@ -134,3 +134,7 @@
   - Kijavítva a `16:9` képarány, a szélső `Clamp` csíkozás (`Mirror`), és a csatorna-kioltó `cos(phase+1.0)` hiba.
   - **`K1 Távolság`**, **`K2 Szög` (`0°..360°`)**, **`K3 Radiális Split`**, **`K4 3-Irányú`** (kétirányú `R ↔ B` vagy 120°-os R-G-B csillag).
   - **`K6 Sávos Split`** (ütemre/sávonként váltakozó irányú RGB törés), **`K7 Közép ↔ Szél`** (középponti élesség vagy fókusz), **`K8 Szivárvány Trail`** (multi-tap prizma fénycsóva); a `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.6.8-alpha] — 2026-12-06 — Bold & Distinct `06. RGB Eltolás` Refinement
+- **`06. RGB Eltolás` (`effect_id == 5`, `rhythm_fx_chain.effect`, `effect_registry.cpp`, `lpd8_dock.cpp`):**
+  - Lecserélve minden alig észrevehető paraméter azonnal látványosakra: **`K4 Hullám RGB`** (kígyózó csatorna-hullám), **`K6 Glitch Csíkok`** (erős vízszintes RGB csíktörések), **`K7 RGB Forgatás`** (`-18°..+18°` ellentétes R/B elforgatás), **`K8 Neon Szegély`** (szétvált R/B kontúrok kiemelése).

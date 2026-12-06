@@ -286,66 +286,55 @@ float4 PS_Eval(VertData v_in)
         return float4(col.rgb * mask, col.a);
     }
 
-    // 5: RGB Split (P1=Dist, P2=Angle, P3=Radial, P4=3-Way Star, K6=Banded, K7=Center<->Edge, K8=Rainbow Trail)
+    // 5: RGB Split (P1=Dist, P2=Angle, P3=Radial, P4=Wave RGB, K6=Glitch Bars, K7=RGB Spin, K8=Neon Edge)
     if (effect_id == 5) {
         float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
-        float dist = clamp(p1, 0.0, 1.0) * 0.10;
+        float dist = clamp(p1, 0.0, 1.0) * 0.07;
         float ang = p2 * 2.0 * PI;
-        float radial = clamp(p3, 0.0, 1.0) * 0.10;
-        float triMix = clamp(p4, 0.0, 1.0);
-        float banded = clamp(fx_add_glow, 0.0, 1.0);
-        float focus = clamp(fx_boost, 0.0, 1.0);
-        float trail = clamp(fx_mask, 0.0, 1.0);
+        float radial = clamp(p3, 0.0, 1.0) * 0.07;
+        float waveAmp = clamp(p4, 0.0, 1.0) * 0.045;
+        float glitch = clamp(fx_add_glow, 0.0, 1.0);
+        float spin = (clamp(fx_boost, 0.0, 1.0) - 0.5) * 0.6283185; // -18..+18 deg
+        float neonEdge = clamp(fx_mask, 0.0, 1.0);
 
         float2 d = (uv - center) * float2(aspect, 1.0);
-        float radDist = length(d);
-        float normR = saturate(radDist / 0.95);
-        float zone = (focus < 0.5)
-            ? lerp(smoothstep(0.10, 0.85, normR), 1.0, focus * 2.0)
-            : lerp(1.0, 1.0 - smoothstep(0.10, 0.85, normR), (focus - 0.5) * 2.0);
-
-        float bandIdx = floor(uv.y * 32.0);
-        float bandParity = (frac(bandIdx * 0.5) > 0.25) ? -1.0 : 1.0;
-        float bandAmp = 0.65 + 0.35 * hash21(float2(bandIdx, floor(beat_phase * 4.0) + 1.0));
-        float bandScale = lerp(1.0, bandParity * bandAmp * 1.4, banded);
-
-        float2 linVec = float2(cos(ang), sin(ang)) * dist;
-        float2 radVec = d * radial;
-        float2 rawVec = (linVec + radVec) * (zone * bandScale);
-
-        float2 dirR = rawVec;
-        float2 dirG = lerp(float2(0.0, 0.0), rotate2D(rawVec, 2.0943951), triMix);
-        float2 dirB = lerp(-rawVec, rotate2D(rawVec, -2.0943951), triMix);
-
         float2 invAspect = float2(1.0 / aspect, 1.0);
-        float2 offR = dirR * invAspect;
-        float2 offG = dirG * invAspect;
-        float2 offB = dirB * invAspect;
+        float2 baseOff = (float2(cos(ang), sin(ang)) * dist + d * radial) * invAspect;
 
-        float2 uvR = 1.0 - abs(frac((uv + offR) * 0.5) * 2.0 - 1.0);
-        float2 uvG = 1.0 - abs(frac((uv + offG) * 0.5) * 2.0 - 1.0);
-        float2 uvB = 1.0 - abs(frac((uv + offB) * 0.5) * 2.0 - 1.0);
-
-        float4 sharpCol;
-        sharpCol.r = image.Sample(wrapSampler, uvR).r;
-        sharpCol.g = image.Sample(wrapSampler, uvG).g;
-        sharpCol.b = image.Sample(wrapSampler, uvB).b;
-        sharpCol.a = image.Sample(wrapSampler, uvG).a;
-
-        if (trail <= 0.001) {
-            return sharpCol;
+        float waveOffset = sin(uv.y * 18.0 + ang) * waveAmp;
+        float glitchR = 0.0;
+        float glitchB = 0.0;
+        if (glitch > 0.001) {
+            float sliceY = floor(uv.y * 22.0);
+            float rnd1 = hash21(float2(sliceY, floor(beat_phase * 4.0) + 3.0));
+            float rnd2 = hash21(float2(sliceY + 17.0, floor(beat_phase * 4.0) + 7.0));
+            if (rnd1 > 1.0 - glitch * 0.65) {
+                glitchR = (rnd1 - 0.5) * 0.16 * glitch;
+            }
+            if (rnd2 > 1.0 - glitch * 0.65) {
+                glitchB = -(rnd2 - 0.5) * 0.16 * glitch;
+            }
         }
 
-        float2 uvY = 1.0 - abs(frac((uv + lerp(offG, offR, 0.5)) * 0.5) * 2.0 - 1.0);
-        float2 uvC = 1.0 - abs(frac((uv + lerp(offB, offG, 0.5)) * 0.5) * 2.0 - 1.0);
-        float4 sY = image.Sample(wrapSampler, uvY);
-        float4 sC = image.Sample(wrapSampler, uvC);
+        float2 uvR_base = center + rotate2D(d, spin) * invAspect + baseOff + float2(waveOffset + glitchR, 0.0);
+        float2 uvG_base = uv;
+        float2 uvB_base = center + rotate2D(d, -spin) * invAspect - baseOff - float2(waveOffset - glitchB, 0.0);
 
-        float3 spec;
-        spec.r = sharpCol.r * 0.65 + sY.r * 0.35;
-        spec.g = sharpCol.g * 0.50 + sY.g * 0.25 + sC.g * 0.25;
-        spec.b = sharpCol.b * 0.65 + sC.b * 0.35;
-        return float4(lerp(sharpCol.rgb, spec, trail), sharpCol.a);
+        float2 uvR = 1.0 - abs(frac(uvR_base * 0.5) * 2.0 - 1.0);
+        float2 uvG = clamp(uvG_base, 0.0, 1.0);
+        float2 uvB = 1.0 - abs(frac(uvB_base * 0.5) * 2.0 - 1.0);
+
+        float r = image.Sample(wrapSampler, uvR).r;
+        float4 gCol = image.Sample(textureSampler, uvG);
+        float b = image.Sample(wrapSampler, uvB).b;
+        float3 res = float3(r, gCol.g, b);
+
+        if (neonEdge > 0.001) {
+            float3 splitDiff = abs(res - gCol.rgb) * 4.0;
+            float3 neon = saturate(splitDiff * (0.6 + 0.8 * res) + res * 0.12);
+            res = lerp(res, neon, neonEdge);
+        }
+        return float4(res, gCol.a);
     }
 
     // 6: Cyber Slice Glitch

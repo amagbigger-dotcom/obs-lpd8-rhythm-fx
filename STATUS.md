@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.7-alpha` (`06. RGB Eltolás` újraírva: `16:9` arányhelyes + `Mirror` szélek, `P4 3-Irányú` szétnyitás, `K6 Sávos Split`, `K7 Közép ↔ Szél`, `K8 Szivárvány Trail`)
+- **Verzió:** `v0.6.8-alpha` (`06. RGB Eltolás` látványosra átépítve: `Távolság / Szög / Radiális / Hullám RGB / Wet/Dry / Glitch Csíkok / RGB Forgatás / Neon Szegély`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
