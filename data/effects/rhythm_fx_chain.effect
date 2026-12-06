@@ -937,26 +937,56 @@ float4 PS_Eval(VertData v_in)
             rgb = lerp(rgb, qRgb, smoothstep(0.0, 0.08, post));
         }
 
-        // K7 (fx_boost): 8-tap Neon Bloom halo + contrast punch
+        // K7 (fx_boost): Wide 12-tap Neon Bloom halo
         float bloom = saturate(fx_boost);
         if (bloom > 0.005) {
-            float2 px = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? texel_size : float2(1.0 / 1920.0, 1.0 / 1080.0);
-            float2 r1 = px * lerp(3.0, 7.0, bloom);
-            float2 r2 = px * lerp(8.0, 18.0, bloom);
+            float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+            float2 ax = float2(1.0 / aspect, 1.0);
+            float2 rIn  = ax * lerp(0.005, 0.018, bloom);
+            float2 rMid = ax * lerp(0.012, 0.036, bloom);
+            float2 rOut = ax * lerp(0.022, 0.062, bloom);
+
             float3 bSum = float3(0.0, 0.0, 0.0);
-            bSum += image.Sample(textureSampler, uv + float2( r1.x,  0.0)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2(-r1.x,  0.0)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2( 0.0,  r1.y)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2( 0.0, -r1.y)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2( r2.x,  r2.y)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2(-r2.x,  r2.y)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2( r2.x, -r2.y)).rgb;
-            bSum += image.Sample(textureSampler, uv + float2(-r2.x, -r2.y)).rgb;
-            float3 bAvg = bSum * 0.125;
-            float bLuma = dot(bAvg, float3(0.299, 0.587, 0.114));
-            float3 neonGlow = evalNeonPalette(bAvg, hueShift, satScale, cMode) * smoothstep(0.22, 0.80, bLuma);
-            rgb = saturate((rgb - 0.5) * (1.0 + bloom * 0.45) + 0.5);
-            rgb = saturate(rgb + neonGlow * (bloom * 1.15));
+            float3 s0 = image.Sample(textureSampler, uv + float2( rIn.x,  0.0)).rgb;
+            float3 s1 = image.Sample(textureSampler, uv + float2(-rIn.x,  0.0)).rgb;
+            float3 s2 = image.Sample(textureSampler, uv + float2( 0.0,  rIn.y)).rgb;
+            float3 s3 = image.Sample(textureSampler, uv + float2( 0.0, -rIn.y)).rgb;
+            float3 s4 = image.Sample(textureSampler, uv + float2( rMid.x * 0.707,  rMid.y * 0.707)).rgb;
+            float3 s5 = image.Sample(textureSampler, uv + float2(-rMid.x * 0.707,  rMid.y * 0.707)).rgb;
+            float3 s6 = image.Sample(textureSampler, uv + float2( rMid.x * 0.707, -rMid.y * 0.707)).rgb;
+            float3 s7 = image.Sample(textureSampler, uv + float2(-rMid.x * 0.707, -rMid.y * 0.707)).rgb;
+            float3 s8 = image.Sample(textureSampler, uv + float2( rOut.x,  0.0)).rgb;
+            float3 s9 = image.Sample(textureSampler, uv + float2(-rOut.x,  0.0)).rgb;
+            float3 sA = image.Sample(textureSampler, uv + float2( 0.0,  rOut.y)).rgb;
+            float3 sB = image.Sample(textureSampler, uv + float2( 0.0, -rOut.y)).rgb;
+
+            bSum += s0 * smoothstep(0.15, 0.65, max(s0.r, max(s0.g, s0.b))) * 1.25;
+            bSum += s1 * smoothstep(0.15, 0.65, max(s1.r, max(s1.g, s1.b))) * 1.25;
+            bSum += s2 * smoothstep(0.15, 0.65, max(s2.r, max(s2.g, s2.b))) * 1.25;
+            bSum += s3 * smoothstep(0.15, 0.65, max(s3.r, max(s3.g, s3.b))) * 1.25;
+            bSum += s4 * smoothstep(0.15, 0.65, max(s4.r, max(s4.g, s4.b))) * 1.00;
+            bSum += s5 * smoothstep(0.15, 0.65, max(s5.r, max(s5.g, s5.b))) * 1.00;
+            bSum += s6 * smoothstep(0.15, 0.65, max(s6.r, max(s6.g, s6.b))) * 1.00;
+            bSum += s7 * smoothstep(0.15, 0.65, max(s7.r, max(s7.g, s7.b))) * 1.00;
+            bSum += s8 * smoothstep(0.15, 0.65, max(s8.r, max(s8.g, s8.b))) * 0.75;
+            bSum += s9 * smoothstep(0.15, 0.65, max(s9.r, max(s9.g, s9.b))) * 0.75;
+            bSum += sA * smoothstep(0.15, 0.65, max(sA.r, max(sA.g, sA.b))) * 0.75;
+            bSum += sB * smoothstep(0.15, 0.65, max(sB.r, max(sB.g, sB.b))) * 0.75;
+
+            float3 bAvg = bSum / 12.0;
+            float bEnergy = max(bAvg.r, max(bAvg.g, bAvg.b));
+            if (bEnergy > 1.0e-4) {
+                float3 bNorm = bAvg / max(bEnergy, 0.25);
+                float3 neonGlow = evalNeonPalette(bNorm, hueShift, satScale, cMode) * bEnergy;
+                neonGlow *= bloom * 2.4;
+                rgb = saturate(rgb + neonGlow * (1.0 - rgb * 0.25));
+            }
+        }
+
+        // K8 (fx_mask): Deep Contrast (50% = 1.0x neutral, 0.25x..3.2x)
+        if (abs(fx_mask - 0.5) > 0.005) {
+            float kCon = (fx_mask <= 0.5) ? lerp(0.25, 1.0, fx_mask * 2.0) : lerp(1.0, 3.2, (fx_mask - 0.5) * 2.0);
+            rgb = saturate((rgb - 0.48) * kCon + 0.48);
         }
 
         return float4(saturate(rgb), col.a);
@@ -1041,9 +1071,9 @@ float4 PSMain(VertData v_in) : TARGET
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (kept on 02, 13..16; skipped on 01, 03, 04..12)
+    // Per-effect K8 = Luma Cut (kept on 02, 14..16; skipped on 01, 03, 04..13)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

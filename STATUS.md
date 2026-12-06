@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.8.1-alpha` (`13. Színeltolás & Neon` teljes újraírás: `A` variáns `Normál / Duotone / Thermal / Acid` paletták, `K3 Acid Solarize`, `K6 Posterize`, `K7 8-tap Neon Bloom`, `K8 Luma Cut`)
+- **Verzió:** `v0.8.2-alpha` (`13. Színeltolás & Neon` finomítva: széles 12-tap `K7 Neon Bloom` fényudvar + `K8 Kontraszt` `0.25x..3.20x` a `Luma Cut` helyett)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

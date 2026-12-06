@@ -1072,6 +1072,10 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
             else if (modeIdx > 3) modeIdx = 3;
             return QString::fromUtf8(kColorModes[modeIdx]);
         }
+        if (desc.id == 12 && pName == "Kontraszt") {
+            float kCon = (normVal <= 0.5f) ? (0.25f + normVal * 1.5f) : (1.0f + (normVal - 0.5f) * 4.4f);
+            return QString("%1x").arg(static_cast<double>(kCon), 0, 'f', 2);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

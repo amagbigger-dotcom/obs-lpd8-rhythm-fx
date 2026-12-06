@@ -190,3 +190,8 @@
   - **Dupla Hue/Sat megszüntetve:** A közös `K6 Hue / K7 Sat` felülírás levéve róla (`evalNeonPalette` helper).
   - **`K4 Szín Mód` (4 mód, mind forog `K1 Hue`-val):** `Normál`, `Duotone` (cyberpunk kétszínű neon), `Thermal` (5 fokozatú hőkamera), `Acid` (pszichedelikus izofóta szivárvány-kontúrok).
   - **`K3 Solarize`, `K6 Posterize`, `K7 Neon Bloom`, `K8 Luma Cut`:** Szinuszos többfázisú *acid solarize* (`K3`), képregény/pop-art színkvantálás (`K6`), 8-mintás színes *Neon Bloom* fényudvar (`K7`), és megmaradó `K8 Luma Cut` áttetszőség.
+
+## [v0.8.2-alpha] - 2026-12-06
+- **`13. Színeltolás & Neon` finomítás (`effect_id == 12`):**
+  - **`K7 Neon Bloom` felerősítve:** 3 gyűrűs 12-tap széles körkörös fényudvar (`0.005..0.062` UV sugár, `16:9` aránykorrekcióval), mintánkénti `max(R,G,B)` küszöbkiemeléssel, így vékony élek és telített színek körül is erősen izzik.
+  - **`K8 Luma Cut` → `K8 Kontraszt` (`B verzió`):** `0.25x..3.20x` (`50% = 1.00x` semleges); a közös `Luma Cut` levéve róla.
