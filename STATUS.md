@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.7.2-alpha` (Hotfix: `09. Tükör & Szimmetria` UI crash javítva — `qBound` rvalue referencia UB cserélve érték szerinti korlátozásra)
+- **Verzió:** `v0.7.3-alpha` (`10. Zoom & Kamera Rázás` újraírva: `16:9` aránykorrigált forgatás `50% = 0°`, többhullámos rázás, 8-tap radiális Motion Blur, `K6 Rázás Seb.`, `K7 Kromatika`, `K8 Vignetta`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

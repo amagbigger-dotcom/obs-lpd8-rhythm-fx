@@ -160,3 +160,9 @@
 ## [v0.7.2-alpha] - 2026-12-06
 - **Crash hotfix (`src/ui/lpd8_dock.cpp`):**
   - A `09. Tükör & Szimmetria` kiválasztásakor fellépő `0xc0000005` hozzáférés-megsértés javítva: a `formatKnobDisplay`-ben használt `qBound(0, static_cast<int>(...), 5)` rvalue referencia-hiba (dangling reference UB MSVC `/O2` alatt) lecserélve egyszerű érték szerinti határvizsgálatra.
+
+## [v0.7.3-alpha] - 2026-12-06
+- **`10. Zoom & Kamera Rázás` teljes újraírás (`effect_id == 9`):**
+  - **`16:9` aránykorrekció és alaphelyzet (`K3 = 0.50`):** A `Forgatás` (`-45°..+45°`) most egyenesen indul (`50% = 0°`), torzulás nélkül forog.
+  - **`K1 Zoom` (`1.00x..2.80x`):** Fókuszált zoom, **`K2 Rázás`** + **`K6 Rázás Seb.`**: simított többhullámos kamera-rázás és mikro-dőlés (`3.5..42 Hz`).
+  - **`K4 Motion Blur`:** Valódi 8-mintás radiális zoom-blur, **`K7 Kromatika`** (radiális RGB szórás), **`K8 Vignetta`** (mozi peremsötétítés); a közös `Hue / Sat / Luma Cut` levéve róla.

@@ -542,22 +542,73 @@ float4 PS_Eval(VertData v_in)
 
     // 9: Beat Zoom & Camera Shake
     if (effect_id == 9) {
-        float zoom = 1.0 + p1 * 0.65;
-        float shake_amt = p2 * 0.06;
-        float2 shake = float2(
-            hash21(float2(time_sec * 31.0, 1.0)) - 0.5,
-            hash21(float2(2.0, time_sec * 29.0)) - 0.5
-        ) * shake_amt;
-        float roll = (p3 - 0.5) * 0.4;
-        float2 zuv = center + rotate2D((uv - center) / zoom, roll) + shake;
-        float4 col = image.Sample(wrapSampler, zuv);
-        if (p4 > 0.01) {
-            float2 dir = (uv - center) * p4 * 0.03;
-            col += image.Sample(wrapSampler, zuv - dir);
-            col += image.Sample(wrapSampler, zuv - dir * 2.0);
-            col /= 3.0;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+
+        // K1 (p1): Zoom (0% = 1.0x .. 100% = 2.8x)
+        float zoom = 1.0 + saturate(p1) * 1.8;
+
+        // K2 (p2) & K6 (fx_add_glow): Smooth multi-harmonic camera shake + micro roll kick
+        float speed = lerp(3.5, 42.0, saturate(fx_add_glow));
+        float t = time_sec * speed;
+        float2 shake = float2(0.0, 0.0);
+        float microRoll = 0.0;
+        if (p2 > 0.001) {
+            float sx = sin(t * 1.00 + 0.3) * 0.50 + sin(t * 2.37 + 1.7) * 0.32 + sin(t * 5.13 + 3.1) * 0.18;
+            float sy = cos(t * 1.29 + 2.1) * 0.50 + sin(t * 2.71 + 0.9) * 0.32 + cos(t * 4.79 + 4.4) * 0.18;
+            float shakeAmt = p2 * 0.11;
+            shake = float2(sx / aspect, sy) * shakeAmt;
+            microRoll = sin(t * 1.93 + 0.7) * p2 * 0.05;
         }
-        return col;
+
+        // K3 (p3): Level-centered aspect-corrected rotation (-45..+45 deg, 50% = 0)
+        float roll = (p3 - 0.5) * (PI * 0.5) + microRoll;
+        float2 d = uv - center;
+        float2 da = float2(d.x * aspect, d.y);
+        da = rotate2D(da / max(zoom, 0.1), roll);
+        float2 zuv = center + float2(da.x / aspect, da.y) + shake;
+
+        // K4 (p4): 8-tap radial zoom Motion Blur, K7 (fx_boost): Impact RGB Chromatic spread
+        float blurAmt = saturate(p4);
+        float chromaAmt = saturate(fx_boost);
+        float4 col = float4(0.0, 0.0, 0.0, 0.0);
+
+        if (blurAmt > 0.005) {
+            float2 radDir = (uv - center) * (blurAmt * 0.095);
+            float2 cShift = (uv - center) * (chromaAmt * 0.045);
+            for (int i = 0; i < 8; ++i) {
+                float w = (float)i / 7.0 - 0.35;
+                float2 suv = zuv - radDir * w;
+                if (chromaAmt > 0.005) {
+                    col.r += image.Sample(wrapSampler, suv + cShift).r;
+                    col.g += image.Sample(wrapSampler, suv).g;
+                    col.b += image.Sample(wrapSampler, suv - cShift).b;
+                    col.a += image.Sample(wrapSampler, suv).a;
+                } else {
+                    col += image.Sample(wrapSampler, suv);
+                }
+            }
+            col /= 8.0;
+        } else if (chromaAmt > 0.005) {
+            float2 cShift = (uv - center) * (chromaAmt * 0.045);
+            col.r = image.Sample(wrapSampler, zuv + cShift).r;
+            col.g = image.Sample(wrapSampler, zuv).g;
+            col.b = image.Sample(wrapSampler, zuv - cShift).b;
+            col.a = image.Sample(wrapSampler, zuv).a;
+        } else {
+            col = image.Sample(wrapSampler, zuv);
+        }
+
+        // K8 (fx_mask): Cinema / Impact Vignette
+        float vigAmt = saturate(fx_mask);
+        if (vigAmt > 0.001) {
+            float vDist = length(uv - center);
+            float innerR = lerp(0.55, 0.18, vigAmt);
+            float outerR = lerp(0.95, 0.58, vigAmt);
+            float edge = smoothstep(innerR, outerR, vDist);
+            col.rgb *= (1.0 - edge * vigAmt * 0.95);
+        }
+
+        return saturate(col);
     }
 
     // 10: CRT & VHS Tape
@@ -673,22 +724,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..09 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..10 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08, 09)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08, 09, 10)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;
