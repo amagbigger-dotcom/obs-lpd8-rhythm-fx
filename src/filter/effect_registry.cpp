@@ -20,7 +20,7 @@ const std::array<EffectDescriptor, EffectRegistry::kEffectCount> &EffectRegistry
         {11, "tunnel",        "12. Tunnel / Végtelen Zoom",           {"Zoom Fázis", "Sűrűség", "Forgatás", "Alagút Forma", "Wet/Dry", "Auto Repülés", "Mélység Köd", "Áttetsző / RGB"},    {0.00f, 0.45f, 0.50f, 0.10f, 1.00f, 0.62f, 0.40f, 0.20f}},
         {12, "hue_solarize",  "13. Színeltolás & Neon",               {"Hue Forgatás", "Telítettség", "Solarize", "Szín Mód", "Wet/Dry", "Posterize", "Neon Bloom", "Kontraszt"},            {0.15f, 0.65f, 0.00f, 0.10f, 1.00f, 0.00f, 0.45f, 0.50f}},
         {13, "halftone",      "14. Halftone & Dot Matrix",            {"Pontméret", "Kontraszt", "Rács Szög", "Rács Mód", "Wet/Dry", "Szín / Mono", "Háttér Mix", "Papír / Inverz"},     {0.35f, 0.50f, 0.50f, 0.05f, 1.00f, 0.90f, 0.20f, 0.00f}},
-        {14, "edge_glow",     "15. Edge Glow & Neon Kontúr",          {"Kontúr Fény", "Vastagság", "Eredeti Mix", "Kontúr Szín", "Wet/Dry", "Hue", "Sat", "Luma Cut"}, {0.70f, 0.30f, 0.40f, 0.50f, 1.00f, 0.00f, 0.50f, 0.00f}},
+        {14, "edge_glow",     "15. Edge Glow & Neon Kontúr",          {"Kontúr Fény", "Vastagság", "Eredeti Mix", "Kontúr Szín", "Wet/Dry", "Eredeti Szín", "Neon Bloom", "Zajszűrő"},      {0.70f, 0.30f, 0.40f, 0.50f, 1.00f, 0.00f, 0.35f, 0.15f}},
         {15, "strobe_shutter","16. Strobe & Shutter",                 {"Villogás Mélység", "Invert Arány", "Lecsengés", "Fehér/Fekete", "Wet/Dry", "Hue", "Sat", "Luma Cut"}, {0.50f, 0.20f, 0.40f, 0.50f, 1.00f, 0.00f, 0.50f, 0.00f}}
     }};
     return kEffects;

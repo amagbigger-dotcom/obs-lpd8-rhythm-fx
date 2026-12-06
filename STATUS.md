@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.8.4-alpha` (`14. Halftone & Dot Matrix` újratervezve: `rad <= 0.47` nulla vágott négyzet, hardveres `0°` snap `K3 Rács Szög`-ön, `K4` `Kör / OLED Kocka / Képregény / Vonal`, `K7 Háttér Mix`)
+- **Verzió:** `v0.8.5-alpha` (`15. Edge Glow & Neon Kontúr`: `K1–K5` változatlanul megtartva, `K6 Eredeti Szín`, `K7 Neon Bloom` fényudvar, `K8 Zajszűrő` küszöb)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

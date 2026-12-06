@@ -1077,7 +1077,7 @@ float4 PS_Eval(VertData v_in)
         return float4(saturate(lerp(darkOut, paperOut, paperAmt)), rawSrc.a);
     }
 
-    // 14: Edge Glow & Neon Outline
+    // 14: Edge Glow & Neon Outline (K1-K5 preserved, K6=Source Color, K7=Neon Bloom, K8=Noise Threshold)
     if (effect_id == 14) {
         float2 dx = float2(texel_size.x * (1.0 + p2 * 3.0), 0.0);
         float2 dy = float2(0.0, texel_size.y * (1.0 + p2 * 3.0));
@@ -1087,8 +1087,47 @@ float4 PS_Eval(VertData v_in)
         float3 bl = image.Sample(textureSampler, uv - dx + dy).rgb;
         float3 br = image.Sample(textureSampler, uv + dx + dy).rgb;
         float3 edge = abs(tl - br) + abs(tr - bl);
-        float edge_mag = length(edge) * (p1 * 3.0);
-        float3 neon_col = hsv2rgb(float3(p4, 0.95, 1.0)) * edge_mag;
+
+        // K8 (fx_mask): Noise Threshold (cleans fine grain/background noise before glow)
+        float rawMag = length(edge);
+        float thresh = saturate(fx_mask) * 0.45;
+        float cleanMag = (fx_mask > 0.005) ? smoothstep(thresh, thresh + 0.14, rawMag) * rawMag : rawMag;
+        float edge_mag = cleanMag * (p1 * 3.0);
+
+        // K4: Solid Neon Color vs K6 (fx_add_glow): Source Image Edge Color
+        float3 solidHue = hsv2rgb(float3(p4, 0.95, 1.0));
+        float3 srcVivid = normalize(max(c.rgb, float3(0.02, 0.02, 0.02))) * max(max(c.r, max(c.g, c.b)), 0.55) * 1.45;
+        float3 edgeColor = lerp(solidHue, saturate(srcVivid), saturate(fx_add_glow));
+        float3 neon_col = edgeColor * edge_mag;
+
+        // K7 (fx_boost): Laser Neon Bloom Halo around contours
+        float bloom = saturate(fx_boost);
+        if (bloom > 0.005) {
+            float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+            float2 ax = float2(1.0 / aspect, 1.0);
+            float2 r1 = ax * lerp(0.004, 0.015, bloom);
+            float2 r2 = ax * lerp(0.010, 0.032, bloom);
+            float2 eStep = dx + dy;
+
+            float gAcc = 0.0;
+            float2 gOffs[6] = {
+                float2( r1.x,  0.0), float2(-r1.x,  0.0),
+                float2( 0.0,  r1.y), float2( 0.0, -r1.y),
+                float2( r2.x * 0.707,  r2.y * 0.707), float2(-r2.x * 0.707, -r2.y * 0.707)
+            };
+            for (int k = 0; k < 6; ++k) {
+                float3 sA = image.Sample(textureSampler, uv + gOffs[k] - eStep).rgb;
+                float3 sB = image.Sample(textureSampler, uv + gOffs[k] + eStep).rgb;
+                float m = length(abs(sA - sB));
+                if (fx_mask > 0.005) {
+                    m *= smoothstep(thresh, thresh + 0.14, m);
+                }
+                gAcc += m;
+            }
+            float haloMag = (gAcc / 6.0) * (p1 * 3.0) * (bloom * 2.2);
+            neon_col += edgeColor * haloMag;
+        }
+
         float3 base = c.rgb * (1.0 - p3);
         return float4(saturate(base + neon_col), c.a);
     }
@@ -1128,22 +1167,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..14 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..15 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && effect_id != 14 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && effect_id != 14 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (kept on 02, 15..16; skipped on 01, 03, 04..14)
+    // Per-effect K8 = Luma Cut (kept on 02, 16; skipped on 01, 03, 04..15)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && effect_id != 12 && effect_id != 13 && effect_id != 14 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

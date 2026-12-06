@@ -207,3 +207,8 @@
   - **Cella-határ vágás megszüntetve:** A pöttyök sugara szigorúan `<= 0.47` marad a cellán belül (nincs levágott nyolcszögű csonkolás), az AA szélesség `pxPerCell`-hez igazítva, a világos pontok fényereje kompenzálva (`1.38x`).
   - **`K3 Rács Szög` hardveres `0°` snap:** 7-bites LPD8 (`63/64`) értékekre `50% ± 1.5%` holtsávval pontos `0°`-ra kattan shaderben és UI-n is.
   - **`K4 Rács Mód`:** `Kör` (tökéletes kerek pöttyök), `OLED Kocka` (kerekített sarkú kijelző-pixelek), `Képregény` (eltolt hex/téglafal rács), `Vonal` (teljes sorfelbontású változó vastagságú rasztervonalak). **`K7 Háttér Mix`**: átsütő alapkép a rács mögött az olvashatóságért.
+
+## [v0.8.5-alpha] - 2026-12-06
+- **`15. Edge Glow & Neon Kontúr` (`effect_id == 14`, `A variáns`):**
+  - **`K1–K5` érintetlenül megtartva:** `Kontúr Fény`, `Vastagság`, `Eredeti Mix`, `Kontúr Szín`, `Wet/Dry`.
+  - **`K6 Eredeti Szín` (`0%` = `K4` egyszínű neon ↔ `100%` = élénk forráskép színek), `K7 Neon Bloom` (6-tap körkörös lézeres kontúr-ragyogás), `K8 Zajszűrő` (háttérzaj-küszöbvágás):** A közös `Hue / Sat / Luma Cut` levéve róla.
