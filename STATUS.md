@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.4-alpha` (Kaleidoszkóp `2..16` tükörszeletig lemegy + `K8 Twist` szimmetrikus spirál csavarás minden effekten `Vignette` helyett)
+- **Verzió:** `v0.5.5-alpha` (Újraírt `16:9` arányhelyes Halszemoptika: nem fordul ki negatívba, `Mirror` csíkozódásmentes szélek, radiális kromatika, opcionális `P4 Lencse Keret`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

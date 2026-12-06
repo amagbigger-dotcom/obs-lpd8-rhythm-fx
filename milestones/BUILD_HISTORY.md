@@ -78,3 +78,10 @@
 ## [v0.5.4-alpha] — 2026-12-04 — Kaleidoscope 2-Slice Minimum & Symmetric `K8 Twist`
 - **Kaleidoszkóp (`effect_id == 0`):** A szeletszám-tartomány leengedve **`2` tükörszeletig** (`2..16` tükörszelet, `1..8` tükörciklus sima átmenettel).
 - **`K8 Twist` (`rhythm_fx_chain.effect`, `lpd8_dock.cpp`):** A `Vignette` lecserélve körszimmetrikus `16:9` arányhelyes spirál csavarásra (`fx_mask` -> előzetes `eval_in.uv` spirál forgatás széleken sima `smoothstep` kifuttatással), így bármelyik effekten — a Kaleidoszkópon is szimmetrikusan — gyönyörű spirál húzható rá.
+
+## [v0.5.5-alpha] — 2026-12-06 — Aspect-Corrected, Non-Inverting Fisheye Lens Rewrite
+- **Halszemoptika (`effect_id == 1`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):**
+  - Teljes **`16:9` körszimmetrikus képarány-korrekció** (`texel_size` alapon), így gömbölyű halszemlencsét ad lapos ovális helyett.
+  - **Kifordulásmentes optikai görbe (`P1 Torzítás`):** `50%` = sík (semleges), `>50%` = domború gömb Halszem (`pow`), `<50%` = tiszta homorú Pincushion (`atan` arányos görbe) — már sosem fordul ki negatívba.
+  - **`P2 Zoom` (`0.43×..2.3×`, `50% = 1.0×`)** és **`P3 Kromatika`** radiális optikai lencse-színszórással (`Mirror` szélekkel, `Clamp` csíkozódás nélkül).
+  - **`P4 Lencse Keret`:** A hibás középpont-eltolás helyett `0%`-on végtelenített `Mirror` szél, feljebb húzva pedig klasszikus kerek 8 mm-es halszem-objektív fekete perem.

@@ -7,7 +7,7 @@ const std::array<EffectDescriptor, EffectRegistry::kEffectCount> &EffectRegistry
 {
     static const std::array<EffectDescriptor, kEffectCount> kEffects = {{
         {0,  "kaleidoscope",  "01. Kaleidoszkóp (Kaleidoscope)",      {"Szeletek", "Zoom", "X Eltolás", "Y Eltolás"},            {0.30f, 0.45f, 0.50f, 0.50f}},
-        {1,  "fisheye",       "02. Halszemoptika (Fisheye)",          {"Torzítás", "Zoom Komp.", "Kromatika", "Középpont"},         {0.65f, 0.50f, 0.30f, 0.50f}},
+        {1,  "fisheye",       "02. Halszemoptika (Fisheye)",          {"Torzítás", "Zoom", "Kromatika", "Lencse Keret"},          {0.72f, 0.50f, 0.30f, 0.00f}},
         {2,  "rgb_grid",      "03. RGB Rács & Színcsatorna",          {"Rács Sűrűség", "Red (Piros)", "Green (Zöld)", "Blue (Kék)"},{0.25f, 1.00f, 0.85f, 1.00f}},
         {3,  "wave_warp",     "04. Hullámtorzító (Wave Warp)",        {"Amplitúdó", "Frekvencia", "Fázis", "Radiális Mix"},         {0.40f, 0.50f, 0.30f, 0.20f}},
         {4,  "pixelate",      "05. Pixelate & Mozaik",                {"Pixelméret", "Rácsvonal", "Kerekítés", "Színkvantálás"},    {0.30f, 0.20f, 0.00f, 0.00f}},
