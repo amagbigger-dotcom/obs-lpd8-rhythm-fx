@@ -57,6 +57,7 @@ struct CamEnumContext {
     obs_source_t *selfParent = nullptr;
     QStringList obsCamNames;
     QStringList obsCamDevIds;
+    QStringList otherVideoNames;
 };
 
 bool enumObsCamerasCb(void *param, obs_source_t *source)
@@ -65,22 +66,27 @@ bool enumObsCamerasCb(void *param, obs_source_t *source)
     if (!ctx || !source || source == ctx->selfFilter || source == ctx->selfParent)
         return true;
 
-    const char *id = obs_source_get_id(source);
-    if (!id || std::string(id) != "dshow_input")
+    uint32_t caps = obs_source_get_output_flags(source);
+    if ((caps & OBS_SOURCE_VIDEO) == 0)
         return true;
 
     const char *name = obs_source_get_name(source);
     if (!name || !name[0])
         return true;
 
-    ctx->obsCamNames.append(QString::fromUtf8(name));
-    obs_data_t *s = obs_source_get_settings(source);
-    if (s) {
-        const char *devId = obs_data_get_string(s, "video_device_id");
-        if (devId && devId[0]) {
-            ctx->obsCamDevIds.append(QString::fromUtf8(devId));
+    const char *id = obs_source_get_id(source);
+    if (id && (std::string(id) == "dshow_input" || std::string(id) == "v4l2_input" || std::string(id) == "av_capture_input")) {
+        ctx->obsCamNames.append(QString::fromUtf8(name));
+        obs_data_t *s = obs_source_get_settings(source);
+        if (s) {
+            const char *devId = obs_data_get_string(s, "video_device_id");
+            if (devId && devId[0]) {
+                ctx->obsCamDevIds.append(QString::fromUtf8(devId));
+            }
+            obs_data_release(s);
         }
-        obs_data_release(s);
+    } else {
+        ctx->otherVideoNames.append(QString::fromUtf8(name));
     }
     return true;
 }
@@ -845,6 +851,9 @@ void Lpd8Dock::populateDeviceCombos()
         curCam = firstSpec;
         QByteArray utf8 = curCam.toUtf8();
         filter::setFilterCameraSource(ctx, utf8.constData());
+    }
+    for (const QString &otherName : cEnum.otherVideoNames) {
+        m_camCombo->addItem(otherName, otherName);
     }
     int camIdx = m_camCombo->findData(curCam);
     if (camIdx >= 0) m_camCombo->setCurrentIndex(camIdx);

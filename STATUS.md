@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.10.1-alpha` (Kamera Mix javítás: közvetlen Windows `[CAM]` hardver-érzékelés `win-dshow`-n keresztül + jelenetek/képvetítők kiszűrve + `CameraBlend` alfa-hiba javítva)
+- **Verzió:** `v0.10.2-alpha` (`Kamera:` lista: felül a detektált `[OBS CAM]` és Windows `[CAM]` hardver kamerák, alatta megmarad az összes többi OBS videóforrás is)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

@@ -233,3 +233,6 @@
   - **Tiszta kameraválasztó:** Eltávolítva az összes irreleváns `Jelenet / Képvetítő / Kép / Spout` elem a `Kamera:` listából; helyette közvetlenül érzékeli a Windows kamerákat (`obs_get_source_properties("dshow_input")` → `video_device_id`) és az OBS-ben lévő `[OBS CAM]` kamerákat.
   - **Privát `dshow_input` életciklus:** `CAM BE` gombra megnyitja a kiválasztott hardver-kamerát (`obs_source_inc_showing` + `obs_source_inc_active`), `CAM KI`-re elengedi.
   - **`CameraBlend` alfa javítás:** Megszüntetve a `b.a == 0` miatti láthatatlan keverési hiba (`renderCameraFrame` átlátszatlan háttértörléssel + `PSCameraBlend` közvetlen `crossfade` keveréssel).
+
+## [v0.10.2-alpha] - 2026-12-06
+- **`Kamera:` forráslista kiegészítés (`lpd8_dock.cpp`):** A detektált `[OBS CAM]` és közvetlen Windows `[CAM]` hardver-kamerák maradnak elöl, és alattuk minden más OBS videóforrás (*Kép, Képvetítő, Spout, NDI, Jelenet*) is újra kiválasztható maradt.
