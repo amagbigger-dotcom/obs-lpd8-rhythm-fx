@@ -246,7 +246,7 @@ float4 PS_Eval(VertData v_in)
         return col;
     }
 
-    // 4: Pixelate & Mosaic (P1=Size, P2=Gap, P3=Round, P4=Quantize, K6=Brick Offset, K7=Aspect Ratio, K8=RGB Subpixels)
+    // 4: Pixelate & Mosaic (P1=Size, P2=Gap, P3=Round, P4=Quantize, K6=Brick Offset, K7=Aspect Ratio, K8=3D Bevel)
     if (effect_id == 4) {
         float cells = lerp(320.0, 12.0, p1);
         float ratio = pow(3.5, (0.5 - clamp(fx_boost, 0.0, 1.0)) * 2.0);
@@ -272,14 +272,16 @@ float4 PS_Eval(VertData v_in)
         col.rgb = floor(col.rgb * levels) / levels;
 
         if (fx_mask > 0.001) {
-            float subX = frac(puv.x);
-            float3 subMask = float3(
-                smoothstep(0.05, 0.16, subX) * (1.0 - smoothstep(0.24, 0.35, subX)),
-                smoothstep(0.36, 0.46, subX) * (1.0 - smoothstep(0.54, 0.65, subX)),
-                smoothstep(0.67, 0.77, subX) * (1.0 - smoothstep(0.85, 0.96, subX))
-            );
-            float3 ledCol = col.rgb * subMask * 2.1;
-            col.rgb = lerp(col.rgb, saturate(ledCol), saturate(fx_mask));
+            float radius = max(0.05, 0.5 - gap);
+            float2 normLocal = cell_local / radius;
+            float edgeRatio = clamp(dist / radius, 0.0, 1.0);
+            float bevelRim = smoothstep(0.55, 0.98, edgeRatio);
+            float dirLight = clamp((-normLocal.x - normLocal.y) * 0.707, -1.0, 1.0);
+            float3 bevelHighlight = col.rgb + float3(0.38, 0.38, 0.38) * max(0.0, dirLight) * bevelRim;
+            float3 bevelShadow = col.rgb * (1.0 - 0.55 * max(0.0, -dirLight) * bevelRim);
+            float3 beveled = (dirLight >= 0.0) ? bevelHighlight : bevelShadow;
+            beveled += float3(0.10, 0.10, 0.10) * smoothstep(0.6, 0.0, edgeRatio);
+            col.rgb = lerp(col.rgb, saturate(beveled), saturate(fx_mask));
         }
         return float4(col.rgb * mask, col.a);
     }

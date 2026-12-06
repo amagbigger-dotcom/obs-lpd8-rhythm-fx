@@ -125,3 +125,6 @@
   - **`K6 Tégla Eltolás`:** Páratlan sorok fokozatos `0..0.5` téglafal-eltolása.
   - **`K7 Kocka Arány`:** `50%` = eredeti négyzetrács, balra függőleges oszlopok, jobbra vízszintes téglacsíkok.
   - **`K8 RGB Diódák`:** Minden mozaikkockán belüli világító `R | G | B` LED subpixel rács.
+
+## [v0.6.6-alpha] — 2026-12-06 — `05. Pixelate` `K8 3D Csempe` Bevel
+- **`05. Pixelate & Mozaik` (`effect_id == 4`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):** Az `RGB Diódák` helyére bekerült a **`K8 3D Csempe`** (domborított üvegmozaik csúcsfény + árnyékél, amely követi a négyzetes és lekerekített csempeformát is).

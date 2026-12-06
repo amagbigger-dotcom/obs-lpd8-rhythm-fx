@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.5-alpha` (`05. Pixelate & Mozaik` megtartva `K1–K5`, új egyedi `K6 Tégla Eltolás`, `K7 Kocka Arány`, `K8 RGB Diódák` paraméterekkel)
+- **Verzió:** `v0.6.6-alpha` (`05. Pixelate & Mozaik` `K8` lecserélve `3D Csempe` domborított üveg-élre)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
