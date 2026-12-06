@@ -10,8 +10,8 @@ struct EffectDescriptor {
     int id;
     const char *codeName;
     const char *displayName;
-    std::array<const char *, 4> paramNames;
-    std::array<float, 4> defaultParams;
+    std::array<const char *, 8> paramNames;
+    std::array<float, 8> defaultParams;
 };
 
 class EffectRegistry {

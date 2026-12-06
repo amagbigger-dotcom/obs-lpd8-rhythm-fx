@@ -945,7 +945,8 @@ void Lpd8Dock::onSlotEffectChanged(int slotIndex, int comboIndex)
     prog.slotEffectId[slotIndex].store(effId, std::memory_order_release);
 
     const auto &desc = filter::EffectRegistry::getEffect(effId);
-    for (int p = 0; p < 4; ++p) {
+    for (int p = 0; p < 8; ++p) {
+        if (p == 4) continue; // preserve Wet/Dry Mix
         prog.slotParams[slotIndex][p].store(desc.defaultParams[p], std::memory_order_release);
     }
     updatePadAndKnobVisuals();
@@ -1010,11 +1011,16 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
     }
 
     if (t >= 1 && t <= 4) {
-        if (knobIdx == 5) {
-            return QString("%1°").arg(qRound(normVal * 360.0f)); // Hue: 0..360°
+        int s = t - 1;
+        int progIdx = ctx->lpd8.getActiveProgram();
+        const auto &desc = filter::EffectRegistry::getEffect(
+            ctx->lpd8.program(progIdx).slotEffectId[s].load(std::memory_order_acquire));
+        QString pName = QString::fromUtf8(desc.paramNames[knobIdx]);
+        if (pName == "Hue") {
+            return QString("%1°").arg(qRound(normVal * 360.0f));
         }
-        if (knobIdx == 6) {
-            return QString("%1%").arg(qRound(normVal * 200.0f)); // Sat: 0% Mono .. 100% Normal .. 200% Neon
+        if (pName == "Sat") {
+            return QString("%1%").arg(qRound(normVal * 200.0f));
         }
         return QString("%1%").arg(qRound(normVal * 100.0f));
     }
@@ -1335,11 +1341,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
         } else if (t >= 1 && t <= 4) {
             int s = t - 1;
             const auto &desc = filter::EffectRegistry::getEffect(prog.slotEffectId[s].load(std::memory_order_acquire));
-            if (k < 4) lbl = QString("K%1 %2").arg(k + 1).arg(QString::fromUtf8(desc.paramNames[k]));
-            else if (k == 4) lbl = "K5 Wet/Dry";
-            else if (k == 5) lbl = "K6 Hue";
-            else if (k == 6) lbl = "K7 Sat";
-            else lbl = "K8 Luma Cut";
+            lbl = QString("K%1 %2").arg(k + 1).arg(QString::fromUtf8(desc.paramNames[k]));
         } else {
             static const char *lfoParamNames[8] = {
                 "K1 Depth", "K2 Wave", "K3 Div", "K4 Phase",

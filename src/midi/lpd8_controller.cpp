@@ -46,14 +46,9 @@ Lpd8Controller::Lpd8Controller()
             const auto &desc = filter::EffectRegistry::getEffect(effId);
             m_programs[p].slotEffectId[s].store(effId, std::memory_order_relaxed);
             m_programs[p].slotEnabled[s].store(s == 0, std::memory_order_relaxed);
-            m_programs[p].slotParams[s][0].store(desc.defaultParams[0], std::memory_order_relaxed);
-            m_programs[p].slotParams[s][1].store(desc.defaultParams[1], std::memory_order_relaxed);
-            m_programs[p].slotParams[s][2].store(desc.defaultParams[2], std::memory_order_relaxed);
-            m_programs[p].slotParams[s][3].store(desc.defaultParams[3], std::memory_order_relaxed);
-            m_programs[p].slotParams[s][4].store(1.0f, std::memory_order_relaxed); // Wet/Dry Mix = 100%
-            m_programs[p].slotParams[s][5].store(0.0f, std::memory_order_relaxed); // Add/Glow = 0%
-            m_programs[p].slotParams[s][6].store(0.5f, std::memory_order_relaxed); // Boost/Gamma = 100% (neutral)
-            m_programs[p].slotParams[s][7].store(0.0f, std::memory_order_relaxed); // Mask/Vignette = 0% (full frame)
+            for (int k = 0; k < 8; ++k) {
+                m_programs[p].slotParams[s][k].store(desc.defaultParams[k], std::memory_order_relaxed);
+            }
         }
         for (int l = 0; l < kNumLfos; ++l) {
             auto &lfo = m_programs[p].lfos[l];

@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.5.6-alpha` (`K8 Luma Cut` átlátszó fekete-kivágás több-passos alpha megőrzéssel, `v0.5.5` arányhelyes Halszemoptika mellett)
+- **Verzió:** `v0.6.0-alpha` (Teljesen független 8-potméteres `EffectDescriptor` mind a 16 effekthez; `01. Kaleidoszkóp` visszakapta a `K8 Twist`-et, `02. Halszemoptika` a `K8 Luma Cut`-ot, `03–16` érintetlenül előkészítve)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

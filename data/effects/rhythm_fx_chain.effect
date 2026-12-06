@@ -387,26 +387,38 @@ float4 PS_Eval(VertData v_in)
 float4 PSMain(VertData v_in) : TARGET
 {
     float4 orig = image.Sample(textureSampler, v_in.uv);
-    float4 fx = PS_Eval(v_in);
+
+    // Per-effect pre-UV Twist for 01. Kaleidoscope (K8 = Twist)
+    VertData eval_in = v_in;
+    if (effect_id == 0 && fx_mask > 0.001) {
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float2 centered = (v_in.uv - float2(0.5, 0.5)) * float2(aspect, 1.0);
+        float rad = length(centered);
+        float falloff = smoothstep(0.90, 0.0, rad);
+        float twistAngle = fx_mask * 6.2831853 * falloff;
+        centered = rotate2D(centered, twistAngle);
+        eval_in.uv = float2(0.5, 0.5) + centered / float2(aspect, 1.0);
+    }
+
+    float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // K6 (fx_add_glow): Hue Shift 0..360 deg (0.0 and 1.0 are unchanged)
+    // Shared K6 (Hue) / K7 (Sat) for effects using them
     if (fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    // K7 (fx_boost): Saturation (0.0 = Mono B&W, 0.5 = 100% Normal, 1.0 = 240% Neon)
     if (abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // K8 (fx_mask): Luma Cut (0.0 = off, 1.0 = cut dark/midtones to transparent alpha)
+    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope where K8 = Twist)
     float fxAlpha = fx.a;
-    if (fx_mask > 0.001) {
+    if (effect_id != 0 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

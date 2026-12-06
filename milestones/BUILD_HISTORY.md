@@ -89,3 +89,9 @@
 ## [v0.5.6-alpha] — 2026-12-06 — `K8 Luma Cut` Transparency Keying
 - **`K8 Luma Cut` (`rhythm_fx_chain.effect`, `lpd8_dock.cpp`):** A `Twist` helyére lágy élű fényerő-/neon-alapú átlátszósági vágás (`Luma Cut`, `0%..100%`) került. A fekete/sötét részeket fokozatosan alpha `0`-ra vágja, így az alatta lévő OBS források/jelenetek átütnek rajta.
 - **Több-passos alpha megőrzés (`rhythm_filter.cpp`):** A köztes `rtTarget` render passokban kikapcsolva a double-blending (`gs_enable_blending(false)`), így a `Luma Cut` alpha csatornája sértetlenül átjut a 4 slotos effektláncon és a `Morph` átúszáson is.
+
+## [v0.6.0-alpha] — 2026-12-06 — Independent Per-Effect 8-Knob Architecture (`EffectDescriptor[8]`)
+- **Effektenként független 8 potméter (`effect_registry.hpp/.cpp`, `lpd8_controller.cpp`, `lpd8_dock.cpp`):** Az `EffectDescriptor` mostantól mind a `K1–K8` paraméter nevét és alapértékét önállóan tárolja mind a 16 effektnél, így az egyik effekt módosítása soha nem érinti a többi 15 effektet.
+- **`01. Kaleidoszkóp` visszaállítva (`K8 Twist`):** `Szeletek (2..16)`, `Zoom`, `X Eltolás`, `Y Eltolás`, `Wet/Dry`, `Hue`, `Sat`, `Twist` (szimmetrikus spirál csavarás, `Luma Cut` nélkül).
+- **`02. Halszemoptika` (`K8 Luma Cut`):** `Torzítás`, `Zoom`, `Kromatika`, `Lencse Keret`, `Wet/Dry`, `Hue`, `Sat`, `Luma Cut`.
+- **`03–16` effektek:** Megtartották a meglévő működésüket és paramétereiket (`K1–K4` + `Wet/Dry / Hue / Sat / Luma Cut`), készen arra, hogy egyesével hangoljuk őket tovább.
