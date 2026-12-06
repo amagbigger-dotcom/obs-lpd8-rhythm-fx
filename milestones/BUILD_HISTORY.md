@@ -103,3 +103,6 @@
   - **`K3 Modul Keret`:** Anti-aliased sötét LED-panel elválasztó keret a csempék között.
   - **`K4 Sor Futás`:** Páros/páratlan sorokat ellentétesen elcsúsztató periodikus csempe-mozgatás (`50% = 0`, `0% == 100%`).
   - **`K8 Sakktábla Invert`:** A páratlan sakktábla csempéket fokozatosan negatívba fordítja (`Luma Cut` kikapcsolva ezen az effekten).
+
+## [v0.6.2-alpha] — 2026-12-06 — `03. RGB Rács` `K8 Oszlop Futás`
+- **`03. RGB Rács & Videófal` (`effect_id == 2`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):** A `Sakktábla Invert` helyére bekerült a **`K8 Oszlop Futás`** (páros/páratlan oszlopok ellentétes függőleges mozgatása `0% = 0`, `100%` körbeér), párban a `K4 Sor Futás`-sal.

@@ -161,14 +161,21 @@ float4 PS_Eval(VertData v_in)
         return col;
     }
 
-    // 2: RGB Grid & Video Wall (P1=Grid, P2=Tile RGB, P3=Module Bezel, P4=Row Pan, K8/fx_mask=Checker Invert)
+    // 2: RGB Grid & Video Wall (P1=Grid, P2=Tile RGB, P3=Module Bezel, P4=Row Pan, K8/fx_mask=Col Pan)
     if (effect_id == 2) {
         float grid = 1.0 + clamp(p1, 0.0, 1.0) * 9.0;
         float2 scaled = (uv - 0.5) * grid + 0.5;
+
         float rowIdx = floor(scaled.y);
         float rowParity = (frac(rowIdx * 0.5) > 0.25) ? -1.0 : 1.0;
         float rowShift = (p4 - 0.5) * 2.0 * rowParity; // Period 2.0 under mirror wrap => 0% == 100%
-        float2 tilePos = float2(scaled.x + rowShift, scaled.y);
+        float posX = scaled.x + rowShift;
+
+        float colIdx = floor(posX);
+        float colParity = (frac(colIdx * 0.5) > 0.25) ? -1.0 : 1.0;
+        float colShift = fx_mask * 2.0 * colParity; // 0% = 0, 100% = +-2.0 (loops cleanly)
+
+        float2 tilePos = float2(posX, scaled.y + colShift);
         float2 tileIdx = floor(tilePos);
         float2 tileLocal = frac(tilePos);
 
@@ -179,11 +186,6 @@ float4 PS_Eval(VertData v_in)
             float tilePhase = frac(tileIdx.x * 0.37 + tileIdx.y * 0.61);
             float3 panelTint = hsv2rgb(float3(tilePhase, 0.85, 1.0));
             col.rgb = lerp(col.rgb, col.rgb * panelTint * 1.35, saturate(p2));
-        }
-
-        if (fx_mask > 0.001) {
-            float checker = (frac((tileIdx.x + tileIdx.y) * 0.5) > 0.25) ? 1.0 : 0.0;
-            col.rgb = lerp(col.rgb, 1.0 - col.rgb, checker * saturate(fx_mask));
         }
 
         if (p3 > 0.001) {
