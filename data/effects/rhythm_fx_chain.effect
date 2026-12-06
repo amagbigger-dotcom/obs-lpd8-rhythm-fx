@@ -397,20 +397,60 @@ float4 PS_Eval(VertData v_in)
         return saturate(col);
     }
 
-    // 7: Swirl / Twirl
+    // 7: Swirl / Twirl (P1=Twist, P2=Radius, P3=Suction, P4=Spiral Arms, K6=Vortex Chroma, K7=Zoom, K8=Black Hole)
     if (effect_id == 7) {
-        float twist = (p1 - 0.5) * 12.0;
-        float radius = max(0.05, p2 * 1.2);
-        float zoom = lerp(1.0, 1.8, p3);
-        float2 off = (float2(p4, 0.5) - 0.5) * 0.3;
-        float2 d = (uv - center - off) / zoom;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float twist = (clamp(p1, 0.0, 1.0) - 0.5) * 25.13274; // +-720 deg
+        float radius = lerp(0.15, 1.45, clamp(p2, 0.0, 1.0));
+        float pull = (clamp(p3, 0.0, 1.0) - 0.5) * 2.0; // 50% = 0
+        float arms = clamp(p4, 0.0, 1.0);
+        float chroma = clamp(fx_add_glow, 0.0, 1.0);
+        float zoom = pow(2.0, (clamp(fx_boost, 0.0, 1.0) - 0.5) * 2.4);
+        float holeAmt = clamp(fx_mask, 0.0, 1.0);
+
+        float2 d = (uv - center) * float2(aspect, 1.0) / zoom;
         float dist = length(d);
-        if (dist < radius) {
-            float pct = (radius - dist) / radius;
-            float theta = pct * pct * twist;
-            d = rotate2D(d, theta);
+        float pct = saturate((radius - dist) / max(radius, 1.0e-4));
+        float pct2 = pct * pct;
+
+        float suctionScale = (pull >= 0.0)
+            ? (1.0 + pull * pct2 * 1.4)
+            : lerp(1.0, 0.35, (-pull) * pct2);
+
+        float armWave = 0.0;
+        if (arms > 0.001 && dist > 1.0e-5) {
+            float a = atan2(d.y, d.x);
+            armWave = sin(a * 4.0 + pct * 6.0) * pct * arms * 1.8;
         }
-        return image.Sample(wrapSampler, center + off + d);
+
+        float theta = pct2 * twist + armWave;
+        float2 sd = rotate2D(d * suctionScale, theta);
+        float2 invAspect = float2(1.0 / aspect, 1.0);
+        float2 suv = center + sd * invAspect;
+        float2 suv_m = 1.0 - abs(frac(suv * 0.5) * 2.0 - 1.0);
+
+        float4 col;
+        if (chroma > 0.001 && pct > 0.001) {
+            float2 dR = rotate2D(d * suctionScale, theta + pct * chroma * 0.35);
+            float2 dB = rotate2D(d * suctionScale, theta - pct * chroma * 0.35);
+            float2 uvR = 1.0 - abs(frac((center + dR * invAspect) * 0.5) * 2.0 - 1.0);
+            float2 uvB = 1.0 - abs(frac((center + dB * invAspect) * 0.5) * 2.0 - 1.0);
+            col.r = image.Sample(wrapSampler, uvR).r;
+            col.g = image.Sample(wrapSampler, suv_m).g;
+            col.b = image.Sample(wrapSampler, uvB).b;
+            col.a = image.Sample(wrapSampler, suv_m).a;
+        } else {
+            col = image.Sample(wrapSampler, suv_m);
+        }
+
+        if (holeAmt > 0.001) {
+            float holeR = holeAmt * radius * 0.42;
+            float horizon = smoothstep(max(0.0, holeR - 0.03), holeR + 0.14, dist);
+            float ringDist = (dist - (holeR + 0.03)) / 0.055;
+            float ringGlow = exp(-ringDist * ringDist) * holeAmt;
+            col.rgb = col.rgb * horizon + (col.rgb * 1.6 + float3(0.20, 0.22, 0.28)) * ringGlow * 0.65;
+        }
+        return saturate(col);
     }
 
     // 8: Quad Mirror & Symmetry
@@ -566,22 +606,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04, 05, 06, 07 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..08 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

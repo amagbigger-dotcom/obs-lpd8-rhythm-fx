@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.9-alpha` (`07. Cyber Slice Glitch` újraírva: BPM `beat_phase` szinkron `K6 Ütem Lépés`, 2D `Blokk Glitch`, `K7 Oszlop Törés`, `K8 Digitális Zaj`)
+- **Verzió:** `v0.7.0-alpha` (`08. Örvény (Swirl)` újraírva: 16:9 aránykorrekció, `K3 Beszívás`, `K4 Spirál Karok`, `K6 Kromatika`, `K7 Zoom`, `K8 Fekete Lyuk`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

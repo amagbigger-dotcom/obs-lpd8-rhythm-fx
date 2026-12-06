@@ -144,3 +144,9 @@
   - Eltávolítva a fix `18 Hz / 12 Hz` önálló villódzás; helyette **`K6 Ütem Lépés`** (`0%` = fagyasztott, feltekerve BPM `beat_phase` szinkron lépések).
   - **`K1 Sáv Sűrűség`**, **`K2 X Törés`**, **`K3 Blokk Glitch`** (2D MPEG X+Y blokk-korrupció), **`K4 Inverzió`** (erős negatív inverzió).
   - **`K7 Oszlop Törés`** (`50% = 0`, függőleges oszlop-tépés), **`K8 Digitális Zaj`** (statikus TV-hó, RGB hibapixelek és vonalkód-csíkok); a közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.7.0-alpha] - 2026-12-06
+- **`08. Örvény (Swirl)` teljes újraírás (`effect_id == 7`):**
+  - **16:9 aránykorrekció:** Az örvény most valódi körként csavarodik és nem nyúlik el ellipszissé (`16:9`), `K1 Csavarás` fokban (`-720°..+720°`), `K2 Hatósugár` (`0.15..1.45`).
+  - **`K3 Beszívás` (`50% = 0`), `K4 Spirál Karok` (4 karú hullámos örvény-torzítás):** Valódi szívó/domborító örvénydinamika és szinuszos spirálkarok.
+  - **`K6 Kromatika`, `K7 Zoom`, `K8 Fekete Lyuk`:** Örvényzónán belüli RGB kromatikus diszperzió, független zoom (`0.43x..2.3x`) és eseményhorizontos fekete lyuk izzó peremgyűrűvel; a közös `Hue / Sat / Luma Cut` levéve róla.

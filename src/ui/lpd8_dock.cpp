@@ -1022,6 +1022,9 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
         if (pName == "RGB Forgatás") {
             return QString("%1°").arg(qRound((normVal - 0.5f) * 36.0f));
         }
+        if (pName == "Csavarás") {
+            return QString("%1°").arg(qRound((normVal - 0.5f) * 1440.0f));
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }
