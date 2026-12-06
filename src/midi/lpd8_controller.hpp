@@ -24,7 +24,7 @@ struct LfoProgramState {
     std::atomic<bool> enabled{false};
     std::atomic<float> depth{0.50f};        // K1: Master intensity scaling all assigned targets
     std::atomic<int> waveform{0};           // K2: 0..5
-    std::atomic<int> division{2};           // K3: 0..7
+    std::atomic<int> division{2};           // K3: 0..12 (1/32..32 bars)
     std::atomic<float> phaseOffset{0.0f};   // K4: 0..1 (0..360 deg)
     std::atomic<float> shape{0.50f};        // K5: 0.05..0.95 (PWM / skew / curve)
     std::atomic<float> smoothing{0.05f};    // K6: 0..0.95
@@ -59,7 +59,26 @@ public:
     static constexpr int kNumPrograms = 8;
     static constexpr int kNumSlots = 4;
     static constexpr int kNumLfos = 4;
+    static constexpr int kNumDivisions = 13;
     static constexpr double kLongPressSec = 0.45;
+    static constexpr std::array<int, kNumDivisions> kDivOrder = {5, 4, 3, 6, 7, 2, 1, 0, 8, 9, 10, 11, 12};
+
+    static float divisionToNorm(int divId)
+    {
+        for (int i = 0; i < kNumDivisions; ++i) {
+            if (kDivOrder[i] == divId) {
+                return static_cast<float>(i) / static_cast<float>(kNumDivisions - 1);
+            }
+        }
+        return 5.0f / static_cast<float>(kNumDivisions - 1);
+    }
+
+    static int normToDivision(float normVal)
+    {
+        float c = std::clamp(normVal, 0.0f, 1.0f);
+        int idx = std::clamp(static_cast<int>(std::lround(c * static_cast<float>(kNumDivisions - 1))), 0, kNumDivisions - 1);
+        return kDivOrder[idx];
+    }
 
     Lpd8Controller();
 

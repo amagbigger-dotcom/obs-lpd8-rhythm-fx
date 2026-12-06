@@ -86,6 +86,11 @@ private slots:
     void onMidiDeviceChanged(int comboIndex);
     void onClockDeviceChanged(int comboIndex);
     void onAudioSourceChanged(int comboIndex);
+    void onCameraSourceChanged(int comboIndex);
+    void onCameraEnabledToggled(bool checked);
+    void onCameraBlendChanged(int comboIndex);
+    void onCameraMixChanged(int value);
+    void onCameraPreFxToggled(bool checked);
     void onRefreshDevicesClicked();
     void onTapTempoClicked();
     void onMidiLearnToggled(bool checked);
@@ -106,6 +111,12 @@ private:
     QComboBox *m_midiCombo = nullptr;
     QComboBox *m_clockCombo = nullptr;
     QComboBox *m_audioCombo = nullptr;
+    QComboBox *m_camCombo = nullptr;
+    QPushButton *m_camEnableBtn = nullptr;
+    QComboBox *m_camBlendCombo = nullptr;
+    QSlider *m_camMixSlider = nullptr;
+    QLabel *m_camMixLabel = nullptr;
+    QPushButton *m_camPreFxBtn = nullptr;
     QPushButton *m_refreshBtn = nullptr;
     QPushButton *m_tapBtn = nullptr;
     QPushButton *m_learnBtn = nullptr;

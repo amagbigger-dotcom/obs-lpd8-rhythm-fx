@@ -7,6 +7,7 @@
 #include "modulation/audio_reactive.hpp"
 #include <array>
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,7 @@ struct RhythmFilterContext {
     gs_eparam_t *paramBoost = nullptr;
     gs_eparam_t *paramMask = nullptr;
     gs_eparam_t *paramCrossfade = nullptr;
+    gs_eparam_t *paramCamBlendMode = nullptr;
     gs_eparam_t *paramBlendImage = nullptr;
     gs_eparam_t *paramTime = nullptr;
     gs_eparam_t *paramBeatPhase = nullptr;
@@ -39,6 +41,8 @@ struct RhythmFilterContext {
     gs_texrender_t *texRenderA = nullptr;
     gs_texrender_t *texRenderB = nullptr;
     gs_texrender_t *texRenderInput = nullptr;
+    gs_texrender_t *texRenderCam = nullptr;
+    gs_texrender_t *texRenderComp = nullptr;
     gs_texrender_t *texRenderOld = nullptr;
     gs_texrender_t *texRenderNew = nullptr;
 
@@ -51,6 +55,15 @@ struct RhythmFilterContext {
 
     obs_source_t *audioTapSource = nullptr;
     std::string audioSourceName;
+    mutable std::mutex camMutex;
+    obs_source_t *camTapSource = nullptr;
+    bool camShowingInc = false;
+    bool camRendering = false;
+    std::string camSourceName;
+    std::atomic<bool> camEnabled{false};
+    std::atomic<int> camBlendMode{0};
+    std::atomic<float> camMix{0.50f};
+    std::atomic<bool> camPreFx{false};
     std::string midiDeviceName;
     std::string clockDeviceName;
     bool initializedFromSettings = false;
@@ -93,5 +106,10 @@ void setActiveFilterContext(RhythmFilterContext *ctx, bool pinnedByUser = true);
 void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex);
 void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex);
 void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName);
+void setFilterCameraSource(RhythmFilterContext *ctx, const char *sourceName);
+void setFilterCameraEnabled(RhythmFilterContext *ctx, bool enabled);
+void setFilterCameraBlendMode(RhythmFilterContext *ctx, int mode);
+void setFilterCameraMix(RhythmFilterContext *ctx, float mix);
+void setFilterCameraPreFx(RhythmFilterContext *ctx, bool preFx);
 
 } // namespace obs_rhythm_fx::filter

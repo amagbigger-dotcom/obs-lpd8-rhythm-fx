@@ -251,7 +251,7 @@ float Lpd8Controller::getFocusedKnobValue(int knobIdx) const
     switch (k) {
     case 0: return lfo.depth.load(std::memory_order_acquire);
     case 1: return static_cast<float>(lfo.waveform.load(std::memory_order_acquire)) / 5.0f;
-    case 2: return static_cast<float>(lfo.division.load(std::memory_order_acquire)) / 7.0f;
+    case 2: return divisionToNorm(lfo.division.load(std::memory_order_acquire));
     case 3: return lfo.phaseOffset.load(std::memory_order_acquire);
     case 4: return (lfo.shape.load(std::memory_order_acquire) - 0.05f) / 0.90f;
     case 5: return lfo.smoothing.load(std::memory_order_acquire) / 0.95f;
@@ -293,7 +293,7 @@ void Lpd8Controller::handleKnobTurn(int knobIdx, float normVal)
     switch (k) {
     case 0: lfo.depth.store(normVal, std::memory_order_release); break;
     case 1: lfo.waveform.store(std::clamp(static_cast<int>(std::lround(normVal * 5.0f)), 0, 5), std::memory_order_release); break;
-    case 2: lfo.division.store(std::clamp(static_cast<int>(std::lround(normVal * 7.0f)), 0, 7), std::memory_order_release); break;
+    case 2: lfo.division.store(normToDivision(normVal), std::memory_order_release); break;
     case 3: lfo.phaseOffset.store(normVal, std::memory_order_release); break;
     case 4: lfo.shape.store(std::clamp(0.05f + normVal * 0.90f, 0.05f, 0.95f), std::memory_order_release); break;
     case 5: lfo.smoothing.store(std::clamp(normVal * 0.95f, 0.0f, 0.95f), std::memory_order_release); break;

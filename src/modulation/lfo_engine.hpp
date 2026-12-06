@@ -22,7 +22,12 @@ enum class ClockDivision : int {
     Div_1_16 = 4,  // 0.25 beat
     Div_1_32 = 5,  // 0.125 beat
     Div_1_4T = 6,  // Triplet quarter
-    Div_1_8D = 7   // Dotted eighth
+    Div_1_8D = 7,  // Dotted eighth
+    Div_2_1 = 8,   // 8 beats (2 bars)
+    Div_4_1 = 9,   // 16 beats (4 bars)
+    Div_8_1 = 10,  // 32 beats (8 bars)
+    Div_16_1 = 11, // 64 beats (16 bars)
+    Div_32_1 = 12  // 128 beats (32 bars)
 };
 
 struct LfoConfig {

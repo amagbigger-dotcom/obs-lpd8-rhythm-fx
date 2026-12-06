@@ -219,3 +219,11 @@
   - **`K2 Ütem Osztás` (`Kézi (LFO)`, `1/2`, `1/4`, `1/8`, `1/16`, `1/32`):** Külső LFO-vezérelt vagy MIDI/belső BPM órára szinkronizált vágás.
   - **`K4 Strobe Mód`:** `Blackout` (sötét techno kapu), `Xenon Vaku` (túlvezérelt optikai vaku fényudvarral, nem szürke fátyol), `Negatív` (ritmikus inverzió), `Redőny` (ütemre nyíló-csukódó vízszintes/függőleges mechanikus kamera-zár).
   - **`K3 Pulzus`, `K6 Vaku Szín` (ütemenként váltakozó neon klub-vaku), `K7 Lecsengés` (digitális vágás ↔ analóg xenon lefutás), `K8 Random Skip` (`B verzió` — ütemre zárt véletlen villanás-kihagyás):** A közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.10.0-alpha] - 2026-12-06
+- **Kibővített LFO hosszok (`1/32`-től `32` ütemig):**
+  - `ClockDivision` bővítve `2`, `4`, `8`, `16`, `32` ütemes fokozatokkal (`lfo_engine.*`), monoton zenei `K3 Div` sorrenddel (`1/32 → 1/16 → 1/8 → 1/4T → 1/8D → 1/4 → 1/2 → 1/1 → 2 → 4 → 8 → 16 → 32`, `lpd8_controller.*`, `lpd8_dock.cpp`).
+- **Kamera Mix + Keverési módok + Pre/Post FX útválasztás:**
+  - **`rhythm_filter.hpp/.cpp`:** Automatikus OBS videóforrás/kamera (`dshow_input`) detektálás, `obs_source_inc_showing` / `dec_showing` életciklus-kezelés, középre igazított `texRenderCam` renderelés rekurzióvédelemmel, valamint `Pre-FX` (`FX: Kamera is!`) és `Post-FX` (`FX: Csak Forrás`) jelút.
+  - **`rhythm_fx_chain.effect` (`CameraBlend` technika):** 11 keverési mód (*Normál, Szendvics Add, Screen, Szendvics Multiply, Negatív Különbség, Pozitív Kivonás, Inverz Kivonás, Exclusion, Overlay, Világosabb, Sötétebb*).
+  - **`lpd8_dock.hpp/.cpp`:** Kompakt `Kamera:` sáv (`CAM BE/KI`, `Keverés`, `Mix %`, `FX: Csak Forrás / Kamera is!`) és mentés/betöltés OBS beállításokba + JSON presetekbe.

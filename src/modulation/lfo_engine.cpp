@@ -32,6 +32,11 @@ double LfoEngine::divisionToBeats(ClockDivision div)
     case ClockDivision::Div_1_32: return 0.125;
     case ClockDivision::Div_1_4T: return 2.0 / 3.0;
     case ClockDivision::Div_1_8D: return 0.75;
+    case ClockDivision::Div_2_1:  return 8.0;
+    case ClockDivision::Div_4_1:  return 16.0;
+    case ClockDivision::Div_8_1:  return 32.0;
+    case ClockDivision::Div_16_1: return 64.0;
+    case ClockDivision::Div_32_1: return 128.0;
     default:                      return 1.0;
     }
 }

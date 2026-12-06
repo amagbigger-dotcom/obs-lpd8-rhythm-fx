@@ -82,6 +82,84 @@ void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
     }
 }
 
+void syncCameraShowing(RhythmFilterContext *ctx)
+{
+    if (!ctx)
+        return;
+    obs_source_t *targetSrc = nullptr;
+    bool wantShow = ctx->camEnabled.load(std::memory_order_acquire);
+    bool needInc = false;
+    bool needDec = false;
+
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        if (ctx->camTapSource) {
+            if (wantShow && !ctx->camShowingInc) {
+                targetSrc = obs_source_get_ref(ctx->camTapSource);
+                if (targetSrc) {
+                    ctx->camShowingInc = true;
+                    needInc = true;
+                }
+            } else if (!wantShow && ctx->camShowingInc) {
+                targetSrc = obs_source_get_ref(ctx->camTapSource);
+                ctx->camShowingInc = false;
+                needDec = (targetSrc != nullptr);
+            }
+        }
+    }
+
+    if (targetSrc) {
+        if (needInc) {
+            obs_source_inc_showing(targetSrc);
+        } else if (needDec) {
+            obs_source_dec_showing(targetSrc);
+        }
+        obs_source_release(targetSrc);
+    }
+}
+
+void attachCameraSource(RhythmFilterContext *ctx, const char *sourceName)
+{
+    if (!ctx)
+        return;
+
+    std::string newName = sourceName ? sourceName : "";
+    obs_source_t *newSrc = nullptr;
+    if (!newName.empty()) {
+        newSrc = obs_get_source_by_name(newName.c_str());
+        obs_source_t *parent = ctx->source ? obs_filter_get_parent(ctx->source) : nullptr;
+        if (newSrc && (newSrc == parent || newSrc == ctx->source)) {
+            obs_source_release(newSrc);
+            newSrc = nullptr;
+            newName.clear();
+        }
+    }
+
+    bool wantShow = ctx->camEnabled.load(std::memory_order_acquire);
+    obs_source_t *oldSrc = nullptr;
+    bool oldInc = false;
+
+    if (newSrc && wantShow) {
+        obs_source_inc_showing(newSrc);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        oldSrc = ctx->camTapSource;
+        oldInc = ctx->camShowingInc;
+        ctx->camTapSource = newSrc;
+        ctx->camShowingInc = (newSrc != nullptr && wantShow);
+        ctx->camSourceName = newName;
+    }
+
+    if (oldSrc) {
+        if (oldInc) {
+            obs_source_dec_showing(oldSrc);
+        }
+        obs_source_release(oldSrc);
+    }
+}
+
 void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
 {
     obs_data_set_int(settings, "midi_device", ctx->midiEngine.currentDeviceIndex());
@@ -99,6 +177,14 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_double(settings, "global_audio_high", ctx->lpd8.getGlobalAudioHigh());
     obs_data_set_int(settings, "transition_loops", ctx->lpd8.getTransitionLoops());
     obs_data_set_string(settings, "audio_source", ctx->audioSourceName.c_str());
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        obs_data_set_string(settings, "cam_source", ctx->camSourceName.c_str());
+    }
+    obs_data_set_bool(settings, "cam_enabled", ctx->camEnabled.load(std::memory_order_acquire));
+    obs_data_set_int(settings, "cam_blend", ctx->camBlendMode.load(std::memory_order_acquire));
+    obs_data_set_double(settings, "cam_mix", ctx->camMix.load(std::memory_order_acquire));
+    obs_data_set_bool(settings, "cam_prefx", ctx->camPreFx.load(std::memory_order_acquire));
 
     const auto &map = ctx->lpd8.mapping();
     obs_data_set_bool(settings, "custom_knob_map", map.customKnobMap.load(std::memory_order_acquire));
@@ -363,6 +449,31 @@ void filterUpdate(void *data, obs_data_t *settings)
         attachAudioSource(ctx, audioSrc);
     }
 
+    if (obs_data_has_user_value(settings, "cam_enabled")) {
+        ctx->camEnabled.store(obs_data_get_bool(settings, "cam_enabled"), std::memory_order_release);
+    }
+    if (obs_data_has_user_value(settings, "cam_blend")) {
+        ctx->camBlendMode.store(std::clamp(static_cast<int>(obs_data_get_int(settings, "cam_blend")), 0, 10), std::memory_order_release);
+    }
+    if (obs_data_has_user_value(settings, "cam_mix")) {
+        ctx->camMix.store(std::clamp(static_cast<float>(obs_data_get_double(settings, "cam_mix")), 0.0f, 1.0f), std::memory_order_release);
+    }
+    if (obs_data_has_user_value(settings, "cam_prefx")) {
+        ctx->camPreFx.store(obs_data_get_bool(settings, "cam_prefx"), std::memory_order_release);
+    }
+    const char *camSrc = obs_data_get_string(settings, "cam_source");
+    std::string camStr = camSrc ? camSrc : "";
+    bool camChanged = false;
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        camChanged = (ctx->camSourceName != camStr);
+    }
+    if (camChanged) {
+        attachCameraSource(ctx, camStr.c_str());
+    } else {
+        syncCameraShowing(ctx);
+    }
+
     if (!ctx->initializedFromSettings) {
         loadProgramsFromSettings(ctx, settings);
         ctx->initializedFromSettings = true;
@@ -411,8 +522,9 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
         ctx->paramAddGlow    = gs_effect_get_param_by_name(ctx->effect, "fx_add_glow");
         ctx->paramBoost      = gs_effect_get_param_by_name(ctx->effect, "fx_boost");
         ctx->paramMask       = gs_effect_get_param_by_name(ctx->effect, "fx_mask");
-        ctx->paramCrossfade  = gs_effect_get_param_by_name(ctx->effect, "crossfade");
-        ctx->paramBlendImage = gs_effect_get_param_by_name(ctx->effect, "blend_image");
+        ctx->paramCrossfade    = gs_effect_get_param_by_name(ctx->effect, "crossfade");
+        ctx->paramCamBlendMode = gs_effect_get_param_by_name(ctx->effect, "cam_blend_mode");
+        ctx->paramBlendImage   = gs_effect_get_param_by_name(ctx->effect, "blend_image");
         ctx->paramTime       = gs_effect_get_param_by_name(ctx->effect, "time_sec");
         ctx->paramBeatPhase  = gs_effect_get_param_by_name(ctx->effect, "beat_phase");
         ctx->paramBeatTotal  = gs_effect_get_param_by_name(ctx->effect, "beat_total");
@@ -424,6 +536,8 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
     ctx->texRenderA     = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     ctx->texRenderB     = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     ctx->texRenderInput = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderCam   = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+    ctx->texRenderComp  = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     ctx->texRenderOld   = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     ctx->texRenderNew   = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     obs_leave_graphics();
@@ -476,6 +590,8 @@ void filterDestroy(void *data)
     ctx->midiEngine.closeClockDevices();
     ctx->midiEngine.closeDevice();
     attachAudioSource(ctx, "");
+    ctx->camEnabled.store(false, std::memory_order_release);
+    attachCameraSource(ctx, "");
 
     obs_enter_graphics();
     if (ctx->texRenderA)
@@ -484,6 +600,10 @@ void filterDestroy(void *data)
         gs_texrender_destroy(ctx->texRenderB);
     if (ctx->texRenderInput)
         gs_texrender_destroy(ctx->texRenderInput);
+    if (ctx->texRenderCam)
+        gs_texrender_destroy(ctx->texRenderCam);
+    if (ctx->texRenderComp)
+        gs_texrender_destroy(ctx->texRenderComp);
     if (ctx->texRenderOld)
         gs_texrender_destroy(ctx->texRenderOld);
     if (ctx->texRenderNew)
@@ -794,6 +914,112 @@ gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
     return currentTex;
 }
 
+gs_texture_t *renderCameraFrame(RhythmFilterContext *ctx,
+                                  obs_source_t *target,
+                                  obs_source_t *parent,
+                                  uint32_t width,
+                                  uint32_t height)
+{
+    if (!ctx || ctx->camRendering || !ctx->texRenderCam)
+        return nullptr;
+
+    obs_source_t *camSrc = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        if (ctx->camTapSource) {
+            camSrc = obs_source_get_ref(ctx->camTapSource);
+        }
+    }
+    if (!camSrc)
+        return nullptr;
+
+    if (camSrc == target || camSrc == parent || camSrc == ctx->source) {
+        obs_source_release(camSrc);
+        return nullptr;
+    }
+
+    uint32_t camW = obs_source_get_width(camSrc);
+    uint32_t camH = obs_source_get_height(camSrc);
+    if (camW == 0 || camH == 0) {
+        obs_source_release(camSrc);
+        return nullptr;
+    }
+
+    ctx->camRendering = true;
+    gs_texture_t *camTex = nullptr;
+    gs_texrender_reset(ctx->texRenderCam);
+    if (gs_texrender_begin(ctx->texRenderCam, width, height)) {
+        struct vec4 clearColor;
+        vec4_zero(&clearColor);
+        gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
+
+        float srcAspect = static_cast<float>(width) / static_cast<float>(height);
+        float camAspect = static_cast<float>(camW) / static_cast<float>(camH);
+        float left = 0.0f;
+        float right = static_cast<float>(camW);
+        float top = 0.0f;
+        float bottom = static_cast<float>(camH);
+        if (camAspect > srcAspect * 1.01f) {
+            float cropW = static_cast<float>(camH) * srcAspect;
+            left = (static_cast<float>(camW) - cropW) * 0.5f;
+            right = left + cropW;
+        } else if (camAspect < srcAspect * 0.99f) {
+            float cropH = static_cast<float>(camW) / srcAspect;
+            top = (static_cast<float>(camH) - cropH) * 0.5f;
+            bottom = top + cropH;
+        }
+        gs_ortho(left, right, top, bottom, -100.0f, 100.0f);
+        gs_blend_state_push();
+        gs_enable_blending(false);
+        obs_source_video_render(camSrc);
+        gs_blend_state_pop();
+        gs_texrender_end(ctx->texRenderCam);
+        camTex = gs_texrender_get_texture(ctx->texRenderCam);
+    }
+    ctx->camRendering = false;
+    obs_source_release(camSrc);
+    return camTex;
+}
+
+void drawCameraBlend(RhythmFilterContext *ctx,
+                     gs_texture_t *baseTex,
+                     gs_texture_t *camTex,
+                     uint32_t width,
+                     uint32_t height,
+                     float camMix,
+                     int blendMode,
+                     gs_texrender_t *rtTarget)
+{
+    if (!baseTex || !camTex)
+        return;
+
+    if (rtTarget) {
+        gs_texrender_reset(rtTarget);
+        if (!gs_texrender_begin(rtTarget, width, height))
+            return;
+        struct vec4 clearColor;
+        vec4_zero(&clearColor);
+        gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
+        gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
+        gs_blend_state_push();
+        gs_enable_blending(false);
+    }
+
+    if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, baseTex);
+    if (ctx->paramBlendImage) gs_effect_set_texture(ctx->paramBlendImage, camTex);
+    if (ctx->paramCrossfade) gs_effect_set_float(ctx->paramCrossfade, camMix);
+    if (ctx->paramCamBlendMode) gs_effect_set_int(ctx->paramCamBlendMode, blendMode);
+
+    while (gs_effect_loop(ctx->effect, "CameraBlend")) {
+        gs_draw_sprite(baseTex, 0, width, height);
+    }
+
+    if (rtTarget) {
+        gs_blend_state_pop();
+        gs_texrender_end(rtTarget);
+    }
+}
+
 void filterRender(void *data, gs_effect_t *)
 {
     auto *ctx = static_cast<RhythmFilterContext *>(data);
@@ -820,7 +1046,12 @@ void filterRender(void *data, gs_effect_t *)
         }
     }
 
-    if (!ctx->morphActive && !anyNew) {
+    float camMix = ctx->camMix.load(std::memory_order_acquire);
+    int camBlendMode = ctx->camBlendMode.load(std::memory_order_acquire);
+    bool camPreFx = ctx->camPreFx.load(std::memory_order_acquire);
+    bool camActive = ctx->camEnabled.load(std::memory_order_acquire) && camMix > 0.001f;
+
+    if (!ctx->morphActive && !anyNew && !camActive) {
         obs_source_skip_video_filter(ctx->source);
         return;
     }
@@ -837,31 +1068,80 @@ void filterRender(void *data, gs_effect_t *)
     obs_source_video_render(target);
     gs_texrender_end(ctx->texRenderInput);
 
+    gs_texture_t *camTex = camActive ? renderCameraFrame(ctx, target, parent, width, height) : nullptr;
+    bool hasCamTex = (camTex != nullptr);
+
     double rawBeats = ctx->midiEngine.getBeatPosition();
     float beatPhase = static_cast<float>(std::fmod(rawBeats, 1.0));
     float beatTotal = static_cast<float>(std::fmod(rawBeats, 1024.0));
     struct vec2 texelSize = {1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
 
-    if (!ctx->morphActive) {
-        renderEffectChain(ctx, ctx->texRenderInput, width, height,
-                          ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
-                          beatPhase, beatTotal, texelSize, nullptr);
-    } else {
-        gs_texture_t *oldTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
-                                                 ctx->fromEffectIds, ctx->fromFades, ctx->fromEvaluatedParams,
-                                                 beatPhase, beatTotal, texelSize, ctx->texRenderOld);
-        gs_texture_t *newTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
-                                                 ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
-                                                 beatPhase, beatTotal, texelSize, ctx->texRenderNew);
+    gs_texrender_t *fxInputRt = ctx->texRenderInput;
+    if (hasCamTex && camPreFx) {
+        gs_texture_t *baseTex = gs_texrender_get_texture(ctx->texRenderInput);
+        drawCameraBlend(ctx, baseTex, camTex, width, height, camMix, camBlendMode, ctx->texRenderComp);
+        fxInputRt = ctx->texRenderComp;
+    }
 
-        if (oldTex && newTex) {
-            if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, oldTex);
-            if (ctx->paramBlendImage) gs_effect_set_texture(ctx->paramBlendImage, newTex);
-            if (ctx->paramCrossfade) gs_effect_set_float(ctx->paramCrossfade, ctx->morphAlpha);
-            while (gs_effect_loop(ctx->effect, "Blend")) {
-                gs_draw_sprite(oldTex, 0, width, height);
+    if (!hasCamTex || camPreFx) {
+        if (!ctx->morphActive) {
+            renderEffectChain(ctx, fxInputRt, width, height,
+                              ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                              beatPhase, beatTotal, texelSize, nullptr);
+        } else {
+            gs_texture_t *oldTex = renderEffectChain(ctx, fxInputRt, width, height,
+                                                     ctx->fromEffectIds, ctx->fromFades, ctx->fromEvaluatedParams,
+                                                     beatPhase, beatTotal, texelSize, ctx->texRenderOld);
+            gs_texture_t *newTex = renderEffectChain(ctx, fxInputRt, width, height,
+                                                     ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                                                     beatPhase, beatTotal, texelSize, ctx->texRenderNew);
+
+            if (oldTex && newTex) {
+                if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, oldTex);
+                if (ctx->paramBlendImage) gs_effect_set_texture(ctx->paramBlendImage, newTex);
+                if (ctx->paramCrossfade) gs_effect_set_float(ctx->paramCrossfade, ctx->morphAlpha);
+                while (gs_effect_loop(ctx->effect, "Blend")) {
+                    gs_draw_sprite(oldTex, 0, width, height);
+                }
             }
         }
+    } else {
+        // Post-FX camera mix: apply FX chain to main source first, then blend clean camera on top
+        gs_texture_t *fxResultTex = nullptr;
+        if (!ctx->morphActive) {
+            fxResultTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                                            ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                                            beatPhase, beatTotal, texelSize, ctx->texRenderComp);
+        } else {
+            gs_texture_t *oldTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                                                     ctx->fromEffectIds, ctx->fromFades, ctx->fromEvaluatedParams,
+                                                     beatPhase, beatTotal, texelSize, ctx->texRenderOld);
+            gs_texture_t *newTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
+                                                     ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
+                                                     beatPhase, beatTotal, texelSize, ctx->texRenderNew);
+            gs_texrender_reset(ctx->texRenderComp);
+            if (oldTex && newTex && gs_texrender_begin(ctx->texRenderComp, width, height)) {
+                vec4_zero(&clearColor);
+                gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
+                gs_ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -100.0f, 100.0f);
+                gs_blend_state_push();
+                gs_enable_blending(false);
+                if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, oldTex);
+                if (ctx->paramBlendImage) gs_effect_set_texture(ctx->paramBlendImage, newTex);
+                if (ctx->paramCrossfade) gs_effect_set_float(ctx->paramCrossfade, ctx->morphAlpha);
+                while (gs_effect_loop(ctx->effect, "Blend")) {
+                    gs_draw_sprite(oldTex, 0, width, height);
+                }
+                gs_blend_state_pop();
+                gs_texrender_end(ctx->texRenderComp);
+                fxResultTex = gs_texrender_get_texture(ctx->texRenderComp);
+            }
+        }
+
+        if (!fxResultTex) {
+            fxResultTex = gs_texrender_get_texture(ctx->texRenderInput);
+        }
+        drawCameraBlend(ctx, fxResultTex, camTex, width, height, camMix, camBlendMode, nullptr);
     }
 }
 
@@ -954,6 +1234,11 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_double(settings, "global_audio_high", 0.0);
     obs_data_set_default_int(settings, "transition_loops", 1);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
+    obs_data_set_string(settings, "cam_source", "");
+    obs_data_set_bool(settings, "cam_enabled", false);
+    obs_data_set_int(settings, "cam_blend", 0);
+    obs_data_set_double(settings, "cam_mix", 0.50);
+    obs_data_set_bool(settings, "cam_prefx", false);
 }
 
 } // namespace
@@ -1070,6 +1355,84 @@ void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName)
         obs_data_t *settings = obs_source_get_settings(ctx->source);
         if (settings) {
             obs_data_set_string(settings, "audio_source", sourceName ? sourceName : "");
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterCameraSource(RhythmFilterContext *ctx, const char *sourceName)
+{
+    if (!ctx)
+        return;
+    attachCameraSource(ctx, sourceName);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            std::string savedName;
+            {
+                std::lock_guard<std::mutex> lock(ctx->camMutex);
+                savedName = ctx->camSourceName;
+            }
+            obs_data_set_string(settings, "cam_source", savedName.c_str());
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterCameraEnabled(RhythmFilterContext *ctx, bool enabled)
+{
+    if (!ctx)
+        return;
+    ctx->camEnabled.store(enabled, std::memory_order_release);
+    syncCameraShowing(ctx);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_bool(settings, "cam_enabled", enabled);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterCameraBlendMode(RhythmFilterContext *ctx, int mode)
+{
+    if (!ctx)
+        return;
+    int clamped = std::clamp(mode, 0, 10);
+    ctx->camBlendMode.store(clamped, std::memory_order_release);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_int(settings, "cam_blend", clamped);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterCameraMix(RhythmFilterContext *ctx, float mix)
+{
+    if (!ctx)
+        return;
+    float clamped = std::clamp(mix, 0.0f, 1.0f);
+    ctx->camMix.store(clamped, std::memory_order_release);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_double(settings, "cam_mix", clamped);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterCameraPreFx(RhythmFilterContext *ctx, bool preFx)
+{
+    if (!ctx)
+        return;
+    ctx->camPreFx.store(preFx, std::memory_order_release);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_bool(settings, "cam_prefx", preFx);
             obs_data_release(settings);
         }
     }

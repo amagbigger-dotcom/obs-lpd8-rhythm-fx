@@ -10,6 +10,7 @@ uniform float fx_add_glow;
 uniform float fx_boost;
 uniform float fx_mask;
 uniform float crossfade;
+uniform int cam_blend_mode;
 uniform texture2d blend_image;
 uniform float time_sec;
 uniform float beat_phase;
@@ -1262,6 +1263,42 @@ float4 PSBlend(VertData v_in) : TARGET
     return lerp(a, b, saturate(crossfade));
 }
 
+float4 PSCameraBlend(VertData v_in) : TARGET
+{
+    float4 a = image.Sample(textureSampler, v_in.uv);
+    float4 b = blend_image.Sample(textureSampler, v_in.uv);
+    float m = saturate(crossfade) * b.a;
+    float3 blended = b.rgb;
+
+    if (cam_blend_mode == 1) {
+        blended = saturate(a.rgb + b.rgb);
+    } else if (cam_blend_mode == 2) {
+        blended = 1.0 - (1.0 - a.rgb) * (1.0 - b.rgb);
+    } else if (cam_blend_mode == 3) {
+        blended = a.rgb * b.rgb;
+    } else if (cam_blend_mode == 4) {
+        blended = abs(a.rgb - b.rgb);
+    } else if (cam_blend_mode == 5) {
+        blended = max(a.rgb - b.rgb, float3(0.0, 0.0, 0.0));
+    } else if (cam_blend_mode == 6) {
+        blended = max(b.rgb - a.rgb, float3(0.0, 0.0, 0.0));
+    } else if (cam_blend_mode == 7) {
+        blended = a.rgb + b.rgb - 2.0 * a.rgb * b.rgb;
+    } else if (cam_blend_mode == 8) {
+        float3 lo = 2.0 * a.rgb * b.rgb;
+        float3 hi = 1.0 - 2.0 * (1.0 - a.rgb) * (1.0 - b.rgb);
+        blended = lerp(lo, hi, step(float3(0.5, 0.5, 0.5), a.rgb));
+    } else if (cam_blend_mode == 9) {
+        blended = max(a.rgb, b.rgb);
+    } else if (cam_blend_mode == 10) {
+        blended = min(a.rgb, b.rgb);
+    }
+
+    float3 outRgb = saturate(lerp(a.rgb, blended, m));
+    float outAlpha = max(a.a, b.a * saturate(crossfade));
+    return float4(outRgb, outAlpha);
+}
+
 technique Draw
 {
     pass
@@ -1277,5 +1314,14 @@ technique Blend
     {
         vertex_shader = VSDefault(v_in);
         pixel_shader  = PSBlend(v_in);
+    }
+}
+
+technique CameraBlend
+{
+    pass
+    {
+        vertex_shader = VSDefault(v_in);
+        pixel_shader  = PSCameraBlend(v_in);
     }
 }

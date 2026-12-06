@@ -21,6 +21,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSlider>
+#include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVariant>
@@ -34,7 +35,7 @@ namespace {
 constexpr const char *kDockId = "obs_lpd8_rhythm_fx_dock";
 
 const char *kWaveNames[6] = {"Sine", "Tri", "SawUp", "SawDn", "Square", "S&H"};
-const char *kDivNames[8]  = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8D"};
+const char *kDivNames[13] = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/4T", "1/8D", "2", "4", "8", "16", "32"};
 const char *kLfoHex[4]    = {"#06b6d4", "#22c55e", "#c084fc", "#facc15"};
 const char *kLfoBgOn[4]   = {"#164e63", "#14532d", "#4c1d95", "#713f12"};
 
@@ -47,6 +48,37 @@ bool enumAudioSourcesCb(void *param, obs_source_t *source)
         if (name) {
             combo->addItem(QString::fromUtf8(name), QString::fromUtf8(name));
         }
+    }
+    return true;
+}
+
+struct VideoEnumContext {
+    obs_source_t *selfFilter = nullptr;
+    obs_source_t *selfParent = nullptr;
+    QStringList cameras;
+    QStringList others;
+};
+
+bool enumVideoSourcesCb(void *param, obs_source_t *source)
+{
+    auto *ctx = static_cast<VideoEnumContext *>(param);
+    if (!ctx || !source || source == ctx->selfFilter || source == ctx->selfParent)
+        return true;
+
+    uint32_t caps = obs_source_get_output_flags(source);
+    if ((caps & OBS_SOURCE_VIDEO) == 0)
+        return true;
+
+    const char *name = obs_source_get_name(source);
+    const char *id = obs_source_get_id(source);
+    if (!name || !name[0])
+        return true;
+
+    QString qName = QString::fromUtf8(name);
+    if (id && (std::string(id) == "dshow_input" || std::string(id) == "v4l2_input" || std::string(id) == "av_capture_input")) {
+        ctx->cameras.append(qName);
+    } else {
+        ctx->others.append(qName);
     }
     return true;
 }
@@ -411,6 +443,65 @@ void Lpd8Dock::setupUi()
     topBar->addStretch();
     root->addLayout(topBar);
 
+    auto *camBar = new QHBoxLayout();
+    camBar->setSpacing(6);
+
+    camBar->addWidget(new QLabel("Kamera:", this));
+    m_camCombo = new QComboBox(this);
+    m_camCombo->setMinimumWidth(155);
+    m_camCombo->setToolTip("OBS videóforrás / kamera kiválasztása a keveréshez");
+    connect(m_camCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onCameraSourceChanged);
+    camBar->addWidget(m_camCombo);
+
+    m_camEnableBtn = new QPushButton("CAM KI", this);
+    m_camEnableBtn->setCheckable(true);
+    m_camEnableBtn->setFixedWidth(70);
+    m_camEnableBtn->setStyleSheet("QPushButton:checked { background-color: #16a34a; border-color: #4ade80; color: #ffffff; }");
+    m_camEnableBtn->setToolTip("Kamera / másodlagos kép keverésének be- és kikapcsolása");
+    connect(m_camEnableBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraEnabledToggled);
+    camBar->addWidget(m_camEnableBtn);
+
+    camBar->addWidget(new QLabel("Keverés:", this));
+    m_camBlendCombo = new QComboBox(this);
+    m_camBlendCombo->setFixedWidth(145);
+    m_camBlendCombo->addItem("Normál", 0);
+    m_camBlendCombo->addItem("Szendvics (Add)", 1);
+    m_camBlendCombo->addItem("Screen (Szitázás)", 2);
+    m_camBlendCombo->addItem("Szendvics (Multiply)", 3);
+    m_camBlendCombo->addItem("Negatív Különbség", 4);
+    m_camBlendCombo->addItem("Pozitív Kivonás", 5);
+    m_camBlendCombo->addItem("Inverz Kivonás", 6);
+    m_camBlendCombo->addItem("Exclusion", 7);
+    m_camBlendCombo->addItem("Overlay", 8);
+    m_camBlendCombo->addItem("Világosabb (Max)", 9);
+    m_camBlendCombo->addItem("Sötétebb (Min)", 10);
+    connect(m_camBlendCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onCameraBlendChanged);
+    camBar->addWidget(m_camBlendCombo);
+
+    m_camMixSlider = new QSlider(Qt::Horizontal, this);
+    m_camMixSlider->setRange(0, 100);
+    m_camMixSlider->setValue(50);
+    m_camMixSlider->setFixedWidth(90);
+    m_camMixSlider->setToolTip("Kamera keverési arány (0%..100%)");
+    connect(m_camMixSlider, &QSlider::valueChanged, this, &Lpd8Dock::onCameraMixChanged);
+    camBar->addWidget(m_camMixSlider);
+
+    m_camMixLabel = new QLabel("50%", this);
+    m_camMixLabel->setFixedWidth(36);
+    m_camMixLabel->setStyleSheet("color: #38bdf8; font-weight: bold;");
+    camBar->addWidget(m_camMixLabel);
+
+    m_camPreFxBtn = new QPushButton("FX: Csak Forrás", this);
+    m_camPreFxBtn->setCheckable(true);
+    m_camPreFxBtn->setFixedWidth(122);
+    m_camPreFxBtn->setStyleSheet("QPushButton:checked { background-color: #d97706; border-color: #fbbf24; color: #000000; }");
+    m_camPreFxBtn->setToolTip("KI: az effektek csak a fő forrásra hatnak (kamera tiszta marad).\nBE: az effektek a kameraképre is hatnak a forrással együtt.");
+    connect(m_camPreFxBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraPreFxToggled);
+    camBar->addWidget(m_camPreFxBtn);
+
+    camBar->addStretch();
+    root->addLayout(camBar);
+
     // === 2. FOCUS BANNER ===
     auto *bannerBar = new QHBoxLayout();
     auto *logo = new QLabel("AKAI LPD8 mk2 — RHYTHM FX", this);
@@ -718,6 +809,31 @@ void Lpd8Dock::populateDeviceCombos()
     int aIdx = m_audioCombo->findData(curAudio);
     if (aIdx >= 0) m_audioCombo->setCurrentIndex(aIdx);
 
+    QString curCam;
+    if (ctx) {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        curCam = QString::fromUtf8(ctx->camSourceName.c_str());
+    }
+    m_camCombo->clear();
+    m_camCombo->addItem("-- Nincs --", "");
+    VideoEnumContext vEnum;
+    vEnum.selfFilter = ctx ? ctx->source : nullptr;
+    vEnum.selfParent = (ctx && ctx->source) ? obs_filter_get_parent(ctx->source) : nullptr;
+    obs_enum_sources(enumVideoSourcesCb, &vEnum);
+    for (const QString &camName : vEnum.cameras) {
+        m_camCombo->addItem(QString("[CAM] %1").arg(camName), camName);
+    }
+    for (const QString &srcName : vEnum.others) {
+        m_camCombo->addItem(srcName, srcName);
+    }
+    if (curCam.isEmpty() && !vEnum.cameras.isEmpty() && ctx) {
+        curCam = vEnum.cameras.first();
+        QByteArray utf8 = curCam.toUtf8();
+        filter::setFilterCameraSource(ctx, utf8.constData());
+    }
+    int camIdx = m_camCombo->findData(curCam);
+    if (camIdx >= 0) m_camCombo->setCurrentIndex(camIdx);
+
     m_updatingFromEngine = false;
 }
 
@@ -771,6 +887,50 @@ void Lpd8Dock::onAudioSourceChanged(int comboIndex)
     if (auto *ctx = filter::getActiveFilterContext()) {
         QByteArray utf8 = m_audioCombo->itemData(comboIndex).toString().toUtf8();
         filter::setFilterAudioSource(ctx, utf8.constData());
+    }
+}
+
+void Lpd8Dock::onCameraSourceChanged(int comboIndex)
+{
+    if (m_updatingFromEngine || comboIndex < 0) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        QByteArray utf8 = m_camCombo->itemData(comboIndex).toString().toUtf8();
+        filter::setFilterCameraSource(ctx, utf8.constData());
+    }
+}
+
+void Lpd8Dock::onCameraEnabledToggled(bool checked)
+{
+    if (m_updatingFromEngine) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        filter::setFilterCameraEnabled(ctx, checked);
+        m_camEnableBtn->setText(checked ? "● CAM BE" : "CAM KI");
+    }
+}
+
+void Lpd8Dock::onCameraBlendChanged(int comboIndex)
+{
+    if (m_updatingFromEngine || comboIndex < 0) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        filter::setFilterCameraBlendMode(ctx, m_camBlendCombo->itemData(comboIndex).toInt());
+    }
+}
+
+void Lpd8Dock::onCameraMixChanged(int value)
+{
+    if (m_updatingFromEngine) return;
+    m_camMixLabel->setText(QString("%1%").arg(value));
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        filter::setFilterCameraMix(ctx, static_cast<float>(value) / 100.0f);
+    }
+}
+
+void Lpd8Dock::onCameraPreFxToggled(bool checked)
+{
+    if (m_updatingFromEngine) return;
+    m_camPreFxBtn->setText(checked ? "FX: Kamera is!" : "FX: Csak Forrás");
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        filter::setFilterCameraPreFx(ctx, checked);
     }
 }
 
@@ -1110,7 +1270,7 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
     if (t >= 5 && t <= 8) {
         switch (knobIdx) {
         case 1: return kWaveNames[std::clamp(static_cast<int>(std::lround(normVal * 5.0f)), 0, 5)];
-        case 2: return kDivNames[std::clamp(static_cast<int>(std::lround(normVal * 7.0f)), 0, 7)];
+        case 2: return kDivNames[midi::Lpd8Controller::normToDivision(normVal)];
         case 3: return QString("%1°").arg(qRound(normVal * 360.0f));
         case 4: return QString("%1%").arg(qRound((0.05f + normVal * 0.90f) * 100.0f));
         default: return QString("%1%").arg(qRound(normVal * 100.0f));
@@ -1286,6 +1446,23 @@ void Lpd8Dock::updatePadAndKnobVisuals()
         m_morphCombo->setCurrentIndex(morphIdx);
     }
 
+    bool camOn = ctx->camEnabled.load(std::memory_order_acquire);
+    m_camEnableBtn->setChecked(camOn);
+    m_camEnableBtn->setText(camOn ? "● CAM BE" : "CAM KI");
+    int camBlend = ctx->camBlendMode.load(std::memory_order_acquire);
+    int cbIdx = m_camBlendCombo->findData(camBlend);
+    if (cbIdx >= 0 && m_camBlendCombo->currentIndex() != cbIdx) {
+        m_camBlendCombo->setCurrentIndex(cbIdx);
+    }
+    int camMixPct = qRound(ctx->camMix.load(std::memory_order_acquire) * 100.0f);
+    if (m_camMixSlider->value() != camMixPct) {
+        m_camMixSlider->setValue(camMixPct);
+    }
+    m_camMixLabel->setText(QString("%1%").arg(camMixPct));
+    bool camPre = ctx->camPreFx.load(std::memory_order_acquire);
+    m_camPreFxBtn->setChecked(camPre);
+    m_camPreFxBtn->setText(camPre ? "FX: Kamera is!" : "FX: Csak Forrás");
+
     const int gBeat = qRound(ctx->lpd8.getGlobalAudioBeat() * 100.0f);
     const int gBass = qRound(ctx->lpd8.getGlobalAudioBass() * 100.0f);
     const int gHigh = qRound(ctx->lpd8.getGlobalAudioHigh() * 100.0f);
@@ -1366,7 +1543,7 @@ void Lpd8Dock::updatePadAndKnobVisuals()
         bool lfoFocused = (t == 5 + col);
         bool lfoHeld = ctx->lpd8.isPadHeld(topIdx);
         int w = std::clamp(lfo.waveform.load(std::memory_order_acquire), 0, 5);
-        int d = std::clamp(lfo.division.load(std::memory_order_acquire), 0, 7);
+        int d = std::clamp(lfo.division.load(std::memory_order_acquire), 0, 12);
 
         QString lfoText = QString("PAD %1 (LFO%2) %3\n%4 %5")
                               .arg(topIdx + 1).arg(col + 1).arg(lfoOn ? "● BE" : "○ KI")
@@ -1476,6 +1653,10 @@ void Lpd8Dock::onSavePresetClicked()
     root["globalAudioBeat"] = ctx->lpd8.getGlobalAudioBeat();
     root["globalAudioBass"] = ctx->lpd8.getGlobalAudioBass();
     root["globalAudioHigh"] = ctx->lpd8.getGlobalAudioHigh();
+    root["camEnabled"] = ctx->camEnabled.load(std::memory_order_acquire);
+    root["camBlend"] = ctx->camBlendMode.load(std::memory_order_acquire);
+    root["camMix"] = ctx->camMix.load(std::memory_order_acquire);
+    root["camPreFx"] = ctx->camPreFx.load(std::memory_order_acquire);
 
     QJsonArray progArr;
     for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
@@ -1552,6 +1733,10 @@ void Lpd8Dock::onLoadPresetClicked()
     if (root.contains("globalAudioBeat")) ctx->lpd8.setGlobalAudioBeat(static_cast<float>(root["globalAudioBeat"].toDouble(0.0)));
     if (root.contains("globalAudioBass")) ctx->lpd8.setGlobalAudioBass(static_cast<float>(root["globalAudioBass"].toDouble(0.0)));
     if (root.contains("globalAudioHigh")) ctx->lpd8.setGlobalAudioHigh(static_cast<float>(root["globalAudioHigh"].toDouble(0.0)));
+    if (root.contains("camEnabled")) filter::setFilterCameraEnabled(ctx, root["camEnabled"].toBool(false));
+    if (root.contains("camBlend")) filter::setFilterCameraBlendMode(ctx, root["camBlend"].toInt(0));
+    if (root.contains("camMix")) filter::setFilterCameraMix(ctx, static_cast<float>(root["camMix"].toDouble(0.5)));
+    if (root.contains("camPreFx")) filter::setFilterCameraPreFx(ctx, root["camPreFx"].toBool(false));
 
     QJsonArray progArr = root["programs"].toArray();
     int numP = std::min<int>(static_cast<int>(progArr.size()), midi::Lpd8Controller::kNumPrograms);
