@@ -199,36 +199,35 @@ float4 PS_Eval(VertData v_in)
         return saturate(col);
     }
 
-    // 3: Wave / Ripple Warp (P1=Amp, P2=Freq, P3=Phase, P4=Mode, K6=Turbulence, K7=Angle, K8=Chromatic Prism)
+    // 3: Wave / Ripple Warp (P1=Amp, P2=Freq, P3=Phase, P4=Mode, K6=Auto Speed, K7=Edge<->Center Focus, K8=Crisp Chroma)
     if (effect_id == 3) {
         float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
-        float amp = clamp(p1, 0.0, 1.0) * 0.22;
-        float freq = 2.0 + clamp(p2, 0.0, 1.0) * 44.0;
-        float phase = p3 * 2.0 * PI;
+        float freq = 1.5 + clamp(p2, 0.0, 1.0) * 14.5; // 1.5 .. 16.0 cycles (clean non-folding range)
+        float max_amp = 0.095 / (1.0 + max(0.0, freq - 8.0) * 0.07);
+        float amp = clamp(p1, 0.0, 1.0) * max_amp;
+        float phase = p3 * 2.0 * PI + time_sec * (clamp(fx_add_glow, 0.0, 1.0) * 8.0);
         float mode = clamp(p4, 0.0, 1.0);
-        float turb = clamp(fx_add_glow, 0.0, 1.0);
-        float ang = (fx_boost - 0.5) * 2.0 * PI;
+        float focus = clamp(fx_boost, 0.0, 1.0);
         float chroma = clamp(fx_mask, 0.0, 1.0);
 
         float2 d = (uv - center) * float2(aspect, 1.0);
         float dist = length(d);
         float2 rad_dir = (dist > 1.0e-5) ? (d / dist) : float2(0.0, 0.0);
 
-        float2 rd = rotate2D(d, -ang);
-        float2 wave_1d = rotate2D(float2(sin(rd.y * freq + phase), 0.0), ang);
-        float2 wave_cross = rotate2D(float2(sin(rd.y * freq + phase), sin(rd.x * freq + phase)) * 0.75, ang);
+        float2 wave_lin = float2(sin(d.y * freq + phase), 0.0);
+        float2 wave_2d  = float2(sin(d.y * freq + phase), cos(d.x * freq + phase)) * 0.7;
         float2 wave_rad = rad_dir * sin(dist * freq - phase);
 
         float2 waveDir = (mode < 0.5)
-            ? lerp(wave_1d, wave_cross, mode * 2.0)
-            : lerp(wave_cross, wave_rad, (mode - 0.5) * 2.0);
+            ? lerp(wave_lin, wave_2d, mode * 2.0)
+            : lerp(wave_2d, wave_rad, (mode - 0.5) * 2.0);
 
-        if (turb > 0.001) {
-            float2 wave2 = rotate2D(float2(cos(rd.x * freq * 2.3 - phase * 2.0), sin(rd.y * freq * 2.3 + phase * 2.0)), ang);
-            waveDir += wave2 * (turb * 0.45);
-        }
+        float normR = saturate(dist / 0.95);
+        float zone = (focus < 0.5)
+            ? lerp(smoothstep(0.15, 0.85, normR), 1.0, focus * 2.0)
+            : lerp(1.0, 1.0 - smoothstep(0.10, 0.85, normR), (focus - 0.5) * 2.0);
 
-        float2 disp = (waveDir * amp) / float2(aspect, 1.0);
+        float2 disp = (waveDir * (amp * zone)) / float2(aspect, 1.0);
         float2 wuv = uv + disp;
         float2 wuv_m = 1.0 - abs(frac(wuv * 0.5) * 2.0 - 1.0);
 
@@ -236,7 +235,7 @@ float4 PS_Eval(VertData v_in)
             return image.Sample(wrapSampler, wuv_m);
         }
 
-        float2 ca_off = disp * (chroma * 0.75);
+        float2 ca_off = disp * (chroma * 0.25);
         float2 uv_r = 1.0 - abs(frac((wuv + ca_off) * 0.5) * 2.0 - 1.0);
         float2 uv_b = 1.0 - abs(frac((wuv - ca_off) * 0.5) * 2.0 - 1.0);
         float4 col;

@@ -112,3 +112,9 @@
   - Eltávolítva a nem-szinkronizált `time_sec * 3.0` mozgás (`K3 Fázis` `0°–360°` tisztán ütemre/LFO-ra vezérelhető), javítva a `16:9` képarány és a középpont-szakadás.
   - **`K1 Amplitúdó` (`0.22`-ig)**, **`K2 Frekvencia`**, **`K3 Fázis` (`0°–360°`)**, **`K4 Hullám Mód`** (`0%` Vízszintes → `50%` Folyékony X+Y Kereszt → `100%` Kerek Radiális vízcsepp).
   - **`K5 Wet/Dry`**, **`K6 Turbulencia`** (másod-harmonikus fodrozódás), **`K7 Hullám Szög`** (`-180°..+180°`, `50% = 0°`), **`K8 Kromatika`** (hullám-menti RGB prizma fénytörés); a közös `Hue / Sat / Luma Cut` teljesen levéve erről az effektről.
+
+## [v0.6.4-alpha] — 2026-12-06 — Clean Non-Folding `04. Hullámtorzító` Refinement
+- **`04. Hullámtorzító` (`effect_id == 3`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):**
+  - Visszahajlás-mentes tartomány (`freq = 1.5..16.0`, frekvenciafüggő `max_amp`), eltávolítva a `Hullám Szög` és `Turbulencia`.
+  - Alapértelmezett tiszta Vízszintes mód (`0%`), `50%` = 2D óceán, `100%` = kerek Radiális vízcsepp.
+  - Új `K6–K8`: **`K6 Sebesség`** (`0%` = áll / csak LFO, feltekerve önálló áramlás), **`K7 Közép ↔ Szél`** (középponti vs szélső hullámtömeg), **`K8 Kromatika`** (éles, finom prizma elmosódás nélkül).
