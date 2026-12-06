@@ -118,3 +118,10 @@
   - Visszahajlás-mentes tartomány (`freq = 1.5..16.0`, frekvenciafüggő `max_amp`), eltávolítva a `Hullám Szög` és `Turbulencia`.
   - Alapértelmezett tiszta Vízszintes mód (`0%`), `50%` = 2D óceán, `100%` = kerek Radiális vízcsepp.
   - Új `K6–K8`: **`K6 Sebesség`** (`0%` = áll / csak LFO, feltekerve önálló áramlás), **`K7 Közép ↔ Szél`** (középponti vs szélső hullámtömeg), **`K8 Kromatika`** (éles, finom prizma elmosódás nélkül).
+
+## [v0.6.5-alpha] — 2026-12-06 — `05. Pixelate & Mozaik` Custom `K6–K8`
+- **`05. Pixelate & Mozaik` (`effect_id == 4`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):**
+  - Eredeti `K1–K5` viselkedés (`Pixelméret / Rácsvonal / Kerekítés / Színkvantálás / Wet/Dry`) változatlanul megőrizve, közös `Hue / Sat / Luma Cut` eltávolítva róla.
+  - **`K6 Tégla Eltolás`:** Páratlan sorok fokozatos `0..0.5` téglafal-eltolása.
+  - **`K7 Kocka Arány`:** `50%` = eredeti négyzetrács, balra függőleges oszlopok, jobbra vízszintes téglacsíkok.
+  - **`K8 RGB Diódák`:** Minden mozaikkockán belüli világító `R | G | B` LED subpixel rács.

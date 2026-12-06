@@ -246,18 +246,41 @@ float4 PS_Eval(VertData v_in)
         return col;
     }
 
-    // 4: Pixelate & Mosaic
+    // 4: Pixelate & Mosaic (P1=Size, P2=Gap, P3=Round, P4=Quantize, K6=Brick Offset, K7=Aspect Ratio, K8=RGB Subpixels)
     if (effect_id == 4) {
         float cells = lerp(320.0, 12.0, p1);
-        float2 grid_uv = floor(uv * cells) / cells;
-        float2 cell_local = frac(uv * cells) - 0.5;
-        float4 col = image.Sample(textureSampler, grid_uv + (0.5 / cells));
+        float ratio = pow(3.5, (0.5 - clamp(fx_boost, 0.0, 1.0)) * 2.0);
+        float2 cellScale = float2(cells * ratio, cells / ratio);
+
+        float2 puv = uv * cellScale;
+        float rowIdx = floor(puv.y);
+        float oddRow = (frac(rowIdx * 0.5) > 0.25) ? 1.0 : 0.0;
+        float brickShift = clamp(fx_add_glow, 0.0, 1.0) * 0.5;
+        puv.x += oddRow * brickShift;
+
+        float2 grid_uv = (floor(puv) + 0.5) / cellScale;
+        grid_uv.x -= oddRow * brickShift / cellScale.x;
+        grid_uv = clamp(grid_uv, 0.0, 1.0);
+
+        float2 cell_local = frac(puv) - 0.5;
+        float4 col = image.Sample(textureSampler, grid_uv);
         float gap = p2 * 0.45;
         float roundness = p3;
         float dist = lerp(max(abs(cell_local.x), abs(cell_local.y)), length(cell_local), roundness);
         float mask = step(dist, 0.5 - gap);
         float levels = lerp(256.0, 3.0, p4);
         col.rgb = floor(col.rgb * levels) / levels;
+
+        if (fx_mask > 0.001) {
+            float subX = frac(puv.x);
+            float3 subMask = float3(
+                smoothstep(0.05, 0.16, subX) * (1.0 - smoothstep(0.24, 0.35, subX)),
+                smoothstep(0.36, 0.46, subX) * (1.0 - smoothstep(0.54, 0.65, subX)),
+                smoothstep(0.67, 0.77, subX) * (1.0 - smoothstep(0.85, 0.96, subX))
+            );
+            float3 ledCol = col.rgb * subMask * 2.1;
+            col.rgb = lerp(col.rgb, saturate(ledCol), saturate(fx_mask));
+        }
         return float4(col.rgb * mask, col.a);
     }
 
@@ -463,22 +486,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04. Wave Warp uses custom K6/K7)
-    if (effect_id != 3 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04, 05 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope, 03. RGB Grid, 04. Wave Warp)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

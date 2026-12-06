@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.4-alpha` (`04. Hullámtorzító` letisztázva: visszahajlás-mentes frekvencia/amplitúdó, tiszta Vízszintes/2D/Radiális mód, `K6 Sebesség`, `K7 Közép ↔ Szél`, finom `K8 Kromatika`)
+- **Verzió:** `v0.6.5-alpha` (`05. Pixelate & Mozaik` megtartva `K1–K5`, új egyedi `K6 Tégla Eltolás`, `K7 Kocka Arány`, `K8 RGB Diódák` paraméterekkel)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
