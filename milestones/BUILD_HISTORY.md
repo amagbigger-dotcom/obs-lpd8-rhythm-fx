@@ -166,3 +166,10 @@
   - **`16:9` aránykorrekció és alaphelyzet (`K3 = 0.50`):** A `Forgatás` (`-45°..+45°`) most egyenesen indul (`50% = 0°`), torzulás nélkül forog.
   - **`K1 Zoom` (`1.00x..2.80x`):** Fókuszált zoom, **`K2 Rázás`** + **`K6 Rázás Seb.`**: simított többhullámos kamera-rázás és mikro-dőlés (`3.5..42 Hz`).
   - **`K4 Motion Blur`:** Valódi 8-mintás radiális zoom-blur, **`K7 Kromatika`** (radiális RGB szórás), **`K8 Vignetta`** (mozi peremsötétítés); a közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.7.4-alpha] - 2026-12-06
+- **`11. CRT & VHS Szalag` teljes újraírás (`effect_id == 10`):**
+  - **`K1 Scanline`:** Moiré-mentes 3px CRT sorok + RGB foszforrács (*aperture grille*).
+  - **`K2 VHS Tracking` & `K3 Szalag Zaj`:** Mozgó fehér havas tracking sáv, alsó head-switching törés, analóg szemcse és vízszintes tape dropout villanások.
+  - **`K4 Színvérzés`:** Valódi Y/C *chroma smear* (éles luma mellett vízszintesen szétfolyó színcsatorna).
+  - **A verzió (`K6–K8`):** `K6 CRT Görbület` (domború képcső + kerekített TV-keret), `K7 V-Hold Futás` (függőleges sync-gördülés fekete VBI sávval), `K8 Analóg Kazetta` (megfakult VHS feketék, meleg szín és TV-vignetta); a közös `Hue / Sat / Luma Cut` levéve róla.

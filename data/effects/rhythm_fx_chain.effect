@@ -613,17 +613,125 @@ float4 PS_Eval(VertData v_in)
 
     // 10: CRT & VHS Tape
     if (effect_id == 10) {
-        float tracking = sin(uv.y * 25.0 + time_sec * 8.0) * p2 * 0.025;
-        float2 vuv = float2(uv.x + tracking, uv.y);
-        float bleed = p4 * 0.015;
-        float r = image.Sample(wrapSampler, vuv + float2(bleed, 0.0)).r;
-        float g = image.Sample(wrapSampler, vuv).g;
-        float b = image.Sample(wrapSampler, vuv - float2(bleed, 0.0)).b;
-        float4 col = float4(r, g, b, image.Sample(wrapSampler, vuv).a);
-        float scan = sin(uv.y * 480.0 * PI) * 0.5 + 0.5;
-        col.rgb *= lerp(1.0, scan, p1 * 0.65);
-        float grain = (hash21(uv * 500.0 + time_sec * 60.0) - 0.5) * p3 * 0.35;
-        col.rgb += grain;
+        // K6 (fx_add_glow): CRT screen curvature + rounded TV bezel
+        float curv = saturate(fx_add_glow);
+        float2 cuv = uv;
+        float screenMask = 1.0;
+        if (curv > 0.001) {
+            float2 d = uv - center;
+            float r2 = dot(d, d);
+            float k = curv * 0.42;
+            cuv = center + d * (1.0 + k * r2 * 2.2) / (1.0 + k * 0.35);
+
+            float2 q = abs(cuv - center) * 2.0;
+            float cornerR = curv * 0.14;
+            float2 cq = max(q - (1.0 - cornerR), 0.0);
+            float bezelDist = length(cq) - cornerR;
+            screenMask = 1.0 - smoothstep(-0.012, 0.006, bezelDist);
+        }
+
+        // K7 (fx_boost): V-Hold vertical roll & black sync bar
+        float vhold = saturate(fx_boost);
+        float2 vuv = cuv;
+        float vbiDark = 1.0;
+        if (vhold > 0.005) {
+            if (vhold < 0.20) {
+                float bounce = sin(time_sec * 28.0) * (vhold / 0.20) * 0.025;
+                vuv.y = frac(vuv.y + bounce);
+            } else {
+                float rollPhase = frac(time_sec * 0.75);
+                vuv.y = frac(vuv.y - rollPhase);
+                float barH = lerp(0.03, 0.12, (vhold - 0.20) / 0.80);
+                float dBar = min(vuv.y, 1.0 - vuv.y);
+                float barMask = smoothstep(barH, barH * 0.35, dBar);
+                vbiDark = 1.0 - barMask;
+                vuv.x += barMask * (hash21(float2(floor(vuv.y * 240.0), floor(time_sec * 30.0))) - 0.5) * 0.08 * vhold;
+            }
+        }
+
+        // K2 (p2): Realistic VHS Tracking snow band + VCR bottom head-switching tear
+        float trackAmt = saturate(p2);
+        float trackSnow = 0.0;
+        if (trackAmt > 0.005) {
+            float bandPos = frac(-time_sec * 0.22);
+            float dBand = abs(frac(vuv.y - bandPos + 0.5) - 0.5);
+            float bandMask = smoothstep(lerp(0.04, 0.16, trackAmt), 0.0, dBand);
+            float rowIdx = floor(vuv.y * 240.0);
+            float tTick = floor(time_sec * 24.0);
+            float rowJitter = (hash21(float2(rowIdx, tTick)) - 0.5) * bandMask * trackAmt * 0.12;
+            float headSwitch = smoothstep(0.93, 0.995, vuv.y) * (hash21(float2(rowIdx, tTick + 9.0)) - 0.5) * trackAmt * 0.10;
+            vuv.x += rowJitter + headSwitch;
+
+            float streakHash = hash21(float2(rowIdx, tTick + 3.0));
+            float dashHash = hash21(float2(floor(vuv.x * 48.0), rowIdx + tTick * 7.0));
+            trackSnow = bandMask * step(1.0 - trackAmt * 0.65, streakHash) * step(0.45, dashHash) * 0.85;
+        }
+
+        // K4 (p4): Analog VHS Y/C Chroma Smear (sharp luma + blurry color bleed)
+        float4 baseSample = image.Sample(wrapSampler, vuv);
+        float4 col = baseSample;
+        float bleedAmt = saturate(p4);
+        if (bleedAmt > 0.005) {
+            float lumaCenter = dot(baseSample.rgb, float3(0.299, 0.587, 0.114));
+            float spread = bleedAmt * 0.022;
+            float3 cSum = float3(0.0, 0.0, 0.0);
+            cSum += image.Sample(wrapSampler, vuv + float2(-spread * 1.4, 0.0)).rgb;
+            cSum += image.Sample(wrapSampler, vuv + float2(-spread * 0.6, 0.0)).rgb;
+            cSum += baseSample.rgb;
+            cSum += image.Sample(wrapSampler, vuv + float2( spread * 0.8, 0.0)).rgb;
+            cSum += image.Sample(wrapSampler, vuv + float2( spread * 1.6, 0.0)).rgb;
+            float3 cBlur = cSum * 0.2;
+            float blurLuma = dot(cBlur, float3(0.299, 0.587, 0.114));
+            float3 chromaDiff = cBlur - float3(blurLuma, blurLuma, blurLuma);
+            float3 yiqBlend = float3(lumaCenter, lumaCenter, lumaCenter) + chromaDiff * (1.0 + bleedAmt * 0.45);
+            // Subtle Y/C horizontal red-blue separation
+            float ycShift = bleedAmt * 0.008;
+            yiqBlend.r = lerp(yiqBlend.r, image.Sample(wrapSampler, vuv + float2(ycShift, 0.0)).r, bleedAmt * 0.45);
+            yiqBlend.b = lerp(yiqBlend.b, image.Sample(wrapSampler, vuv - float2(ycShift, 0.0)).b, bleedAmt * 0.45);
+            col.rgb = lerp(baseSample.rgb, yiqBlend, saturate(bleedAmt * 1.15));
+        }
+
+        // K1 (p1): Crisp CRT Scanlines + subtle RGB phosphor aperture grille
+        float scanAmt = saturate(p1);
+        if (scanAmt > 0.005) {
+            float rowCoord = (texel_size.y > 1.0e-6) ? (cuv.y / max(texel_size.y * 3.0, 1.0 / 360.0)) : (cuv.y * 360.0);
+            float scanWave = 0.5 + 0.5 * cos(rowCoord * 2.0 * PI);
+            float colCoord = (texel_size.x > 1.0e-6) ? (cuv.x / max(texel_size.x * 3.0, 1.0 / 640.0)) : (cuv.x * 640.0);
+            float triad = frac(colCoord) * 3.0;
+            float3 maskRgb = float3(
+                1.0 + 0.18 * (1.0 - abs(triad - 0.5)),
+                1.0 + 0.18 * (1.0 - abs(triad - 1.5)),
+                1.0 + 0.18 * (1.0 - abs(triad - 2.5))
+            );
+            float scanMult = lerp(1.0, 0.22 + 0.90 * scanWave, scanAmt);
+            col.rgb *= scanMult * lerp(float3(1.0, 1.0, 1.0), maskRgb, scanAmt * 0.75);
+        }
+
+        // K3 (p3): Analog Tape Grain + VHS horizontal white dropout bursts
+        float noiseAmt = saturate(p3);
+        if (noiseAmt > 0.005) {
+            float grain = (hash21(vuv * 420.0 + time_sec * 57.0) - 0.5) * noiseAmt * 0.32;
+            float dRow = floor(vuv.y * 220.0);
+            float dTick = floor(time_sec * 20.0);
+            float dropGate = step(1.0 - noiseAmt * 0.055, hash21(float2(dRow, dTick)));
+            float dropDash = step(0.55, hash21(float2(floor(vuv.x * 14.0), dRow + dTick * 5.0)));
+            col.rgb += grain + dropGate * dropDash * 0.75;
+        }
+
+        col.rgb += trackSnow;
+
+        // K8 (fx_mask): Analog Cassette faded blacks, warm vintage tint & soft TV vignette
+        float tape = saturate(fx_mask);
+        if (tape > 0.005) {
+            float3 washed = col.rgb * 0.85 + float3(0.055, 0.045, 0.072);
+            washed.r *= 1.05;
+            washed.g *= 0.99;
+            float vigDist = length(cuv - center);
+            float vig = 1.0 - smoothstep(0.38, 0.90, vigDist) * tape * 0.55;
+            col.rgb = lerp(col.rgb, washed * vig, tape);
+        }
+
+        col.rgb *= vbiDark * screenMask;
         return saturate(col);
     }
 
@@ -724,22 +832,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..10 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..11 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07, 08, 09, 10)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04..11)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;
