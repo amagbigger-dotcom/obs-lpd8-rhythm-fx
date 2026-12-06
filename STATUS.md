@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.7.5-alpha` (`11. CRT & VHS Szalag` finomítva: `K3` & `K2` valódi vízszintesen elnyújtott analóg szalagzajra cserélve, `K7 V-Hold` lecserélve `Szalag Kopás`-ra)
+- **Verzió:** `v0.8.0-alpha` (`12. Tunnel / Végtelen Zoom` teljes újraírás: Hibrid `Droste` végtelen zoom folyosó + 3 varratmentes 3D alagút forma `Kör / Négyzet / Prizma`, `K6 Auto Repülés`, `K7 Mélység Köd`, `K8 Áttetsző / RGB`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

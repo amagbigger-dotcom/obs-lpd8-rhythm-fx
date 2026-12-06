@@ -1044,6 +1044,20 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
         if (desc.id == 9 && pName == "Forgatás") {
             return QString("%1°").arg(qRound((normVal - 0.5f) * 90.0f));
         }
+        if (desc.id == 11 && pName == "Forgatás") {
+            return QString("%1°").arg(qRound((normVal - 0.5f) * 360.0f));
+        }
+        if (desc.id == 11 && pName == "Alagút Forma") {
+            static const char *kTunnelModes[4] = {"Droste", "3D Kör", "3D Négyzet", "3D Prizma"};
+            int modeIdx = static_cast<int>(normVal * 3.999f);
+            if (modeIdx < 0) modeIdx = 0;
+            else if (modeIdx > 3) modeIdx = 3;
+            return QString::fromUtf8(kTunnelModes[modeIdx]);
+        }
+        if (desc.id == 11 && pName == "Auto Repülés") {
+            int pct = qRound((normVal - 0.5f) * 200.0f);
+            return (std::abs(normVal - 0.5f) <= 0.025f) ? QString("0% (Áll)") : QString("%1%2%").arg(pct > 0 ? "+" : "").arg(pct);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

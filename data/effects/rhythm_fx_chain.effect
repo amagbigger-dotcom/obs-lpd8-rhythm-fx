@@ -769,19 +769,112 @@ float4 PS_Eval(VertData v_in)
         return saturate(col);
     }
 
-    // 11: Tunnel / Infinite Zoom
+    // 11: Hybrid Tunnel / Infinite Droste Zoom
     if (effect_id == 11) {
-        float depth = p1 * 4.0 + time_sec * 0.5;
-        float rot = p2 * 2.0 * PI;
-        float curve = lerp(0.5, 2.0, p3);
-        float2 d = uv - center;
-        float r = pow(max(length(d), 1e-4), curve);
-        float a = atan2(d.y, d.x) + rot * (1.0 - r);
-        float z = frac(1.0 / (r * 2.5 + 0.1) + depth);
-        float2 tuv = float2(frac(a / (2.0 * PI) + 0.5), z);
-        float4 col = image.Sample(wrapSampler, tuv);
-        col.rgb *= lerp(1.0, saturate(r * 2.5), p4);
-        return col;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float2 da = (uv - center) * float2(aspect, 1.0);
+
+        // K6 (fx_add_glow): Auto flight velocity (50% = 0 / frozen for pure K1 LFO control)
+        float autoVel = 0.0;
+        if (abs(fx_add_glow - 0.5) > 0.025) {
+            autoVel = (fx_add_glow - 0.5) * 2.0;
+        }
+        float travel = p1 + time_sec * autoVel;
+
+        // K3 (p3): Twist / spiral rotation (-180..+180 deg, 50% = 0)
+        float rotAmt = (p3 - 0.5) * 2.0 * PI;
+        // K7 (fx_boost): Deep center 3D fog
+        float fogAmt = saturate(fx_boost);
+        // K8 (fx_mask): Layer Luma Transparency + Prism RGB dispersion
+        float extraAmt = saturate(fx_mask);
+
+        // K4 (p4): 0 = Droste Infinite Zoom, 1 = 3D Circle Tube, 2 = 3D Square Corridor, 3 = 3D Prism Tunnel
+        int tMode = (int)floor(saturate(p4) * 3.999);
+
+        if (tMode == 0) {
+            float stepRatio = lerp(1.42, 2.35, saturate(p2));
+            float phase = frac(travel);
+            float3 accum = float3(0.0, 0.0, 0.0);
+
+            for (int i = 0; i < 7; ++i) {
+                float z = (float)i - phase;
+                float s = pow(stepRatio, z);
+                float layerRot = rotAmt * z * 0.35;
+                float2 luv = center + rotate2D(da, layerRot) * float2(1.0 / aspect, 1.0) * s;
+
+                float2 eDist = abs(luv - center) * 2.0;
+                float maxE = max(eDist.x, eDist.y);
+                float inBox = 1.0 - smoothstep(0.96, 1.005, maxE);
+
+                if (inBox > 0.001) {
+                    float4 lSample;
+                    if (extraAmt > 0.01) {
+                        float2 cOff = (luv - center) * (extraAmt * 0.03);
+                        lSample.r = image.Sample(textureSampler, luv + cOff).r;
+                        lSample.g = image.Sample(textureSampler, luv).g;
+                        lSample.b = image.Sample(textureSampler, luv - cOff).b;
+                        lSample.a = image.Sample(textureSampler, luv).a;
+                    } else {
+                        lSample = image.Sample(textureSampler, luv);
+                    }
+
+                    // Depth fog attenuation for deeper frames
+                    float fogAtten = exp(-max(z, 0.0) * (0.06 + fogAmt * 0.42));
+                    float3 lRgb = lSample.rgb * fogAtten;
+
+                    // Subtle frame border highlight & luma-transparent layering from K8
+                    float luma = dot(lSample.rgb, float3(0.299, 0.587, 0.114));
+                    float lumaCut = smoothstep(0.02, 0.06 + extraAmt * 0.45, luma);
+                    float layerAlpha = inBox * lerp(1.0, lumaCut, extraAmt * 0.92);
+
+                    accum = lerp(accum, lRgb, layerAlpha);
+                }
+            }
+
+            // Extra center void darken when depth fog is high
+            if (fogAmt > 0.01) {
+                float cVoid = smoothstep(0.0, 0.14 + fogAmt * 0.25, length(da));
+                accum *= lerp(1.0, cVoid, fogAmt * 0.85);
+            }
+            return float4(saturate(accum), 1.0);
+        } else {
+            // 3D Demoscene Tube Tunnels with seamless mirror angle & aspect correction
+            float r;
+            if (tMode == 1) {
+                r = length(da);
+            } else if (tMode == 2) {
+                r = max(abs(da.x), abs(da.y)) * 1.15;
+            } else {
+                float2 hp = abs(da);
+                r = max(hp.x * 0.866025 + hp.y * 0.5, hp.y) * 1.15;
+            }
+
+            float safeR = max(r, 0.02);
+            float twist = rotAmt * (0.35 / max(r + 0.22, 0.22));
+            float2 twisted = rotate2D(da, twist);
+
+            // Seamless angle across -PI/+PI via abs(atan2) + mirror wrapSampler
+            float uAng = abs(atan2(twisted.y, twisted.x)) / PI;
+            float depthScale = lerp(0.55, 2.1, saturate(p2));
+            float zCoord = (0.55 / safeR) * depthScale + travel * 2.0;
+
+            float2 tuv = float2(uAng * 2.0, zCoord);
+            float4 col;
+            if (extraAmt > 0.01) {
+                float cShift = extraAmt * 0.04 / max(r + 0.25, 0.25);
+                col.r = image.Sample(wrapSampler, tuv + float2(cShift, cShift * 0.5)).r;
+                col.g = image.Sample(wrapSampler, tuv).g;
+                col.b = image.Sample(wrapSampler, tuv - float2(cShift, cShift * 0.5)).b;
+                col.a = image.Sample(wrapSampler, tuv).a;
+            } else {
+                col = image.Sample(wrapSampler, tuv);
+            }
+
+            // Smooth center fog eliminates aliasing pixel shimmer at tunnel vanishing point
+            float fog = smoothstep(0.015, lerp(0.06, 0.65, fogAmt), r);
+            col.rgb *= lerp(smoothstep(0.015, 0.07, r), fog, fogAmt);
+            return saturate(col);
+        }
     }
 
     // 12: Hue Shift & Solarize
@@ -866,22 +959,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..11 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04..12 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04..11)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04..12)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && effect_id != 7 && effect_id != 8 && effect_id != 9 && effect_id != 10 && effect_id != 11 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;

@@ -178,3 +178,9 @@
 - **`11. CRT & VHS Szalag` analóg finomítás (`effect_id == 10`):**
   - **`K3 Szalag Zaj` és `K2 VHS Tracking` fehér csíkok:** Kockás/digitális `floor(x)` blokkok eltávolítva; helyettük simán interpolált, vízszintesen elnyújtott analóg luma/chroma szemcse és lágy szélű RF szalag-sercegés (*tapered dropout wisps*).
   - **`K7 V-Hold Futás` → `K7 Szalag Kopás` (`B verzió`):** Többgenerációs másolt VHS szalag hatás (vízszintes sávszélesség-lágyítás, finom analóg edge ringing, mikro-sorremegés és szalag-lebegés).
+
+## [v0.8.0-alpha] - 2026-12-06
+- **`12. Tunnel / Végtelen Zoom` teljes újraírás (`effect_id == 11`, `C Hibrid verzió`):**
+  - **`K4 Alagút Forma` (4 tiszta mód):** `Droste` (7 rétegű végtelenül ismétlődő éles kép-folyosó), `3D Kör`, `3D Négyzet`, `3D Prizma` (varratmentes `abs(atan2)` poláris tükrözéssel és `16:9` aránykorrekcióval, nulla bal oldali csíkhiba).
+  - **`K1 Zoom Fázis` & `K6 Auto Repülés` (`50% = Áll`):** Folyamatos végtelen loop LFO-val (`K1`) vagy automatikus előre/hátra repüléssel (`K6`).
+  - **`K2 Sűrűség`, `K3 Forgatás` (`-180°..+180°`), `K7 Mélység Köd`, `K8 Áttetsző / RGB`:** Mélységi réteg-áttetszőség (Luma Cut Droste módban) + mélységgel erősödő RGB prizma; a közös `Hue / Sat / Luma Cut` levéve róla.
