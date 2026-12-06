@@ -201,3 +201,9 @@
   - **Valódi `16:9` aránykorrekció + cellaközpontú mintavétel + anti-aliasing:** Többé nincsenek ellipszisbe nyújtott vagy recésen félbevágott pöttyök.
   - **`K4 Rács Mód` (4 mód):** `Kör` (nyomdai halftone), `LED Fal` (R-G-B alpixeles óriás LED kijelző), `Nyomda` (eltérő szögű R/G/B/CMY rozetta-pontrácsok), `Gyémánt` (45°-os rasztermátrix).
   - **`K1 Pontméret`, `K2 Kontraszt`, `K3 Rács Szög` (`-90°..+90°`), `K6 Szín / Mono`, `K7 Ragyogás`, `K8 Papír / Inverz`:** Fekete LED alap és krémszínű papíron sötét nyomdai képregény-tinta közötti átmenet; a közös `Hue / Sat / Luma Cut` teljesen levéve róla.
+
+## [v0.8.4-alpha] - 2026-12-06
+- **`14. Halftone & Dot Matrix` teljes javítás (`effect_id == 13`):**
+  - **Cella-határ vágás megszüntetve:** A pöttyök sugara szigorúan `<= 0.47` marad a cellán belül (nincs levágott nyolcszögű csonkolás), az AA szélesség `pxPerCell`-hez igazítva, a világos pontok fényereje kompenzálva (`1.38x`).
+  - **`K3 Rács Szög` hardveres `0°` snap:** 7-bites LPD8 (`63/64`) értékekre `50% ± 1.5%` holtsávval pontos `0°`-ra kattan shaderben és UI-n is.
+  - **`K4 Rács Mód`:** `Kör` (tökéletes kerek pöttyök), `OLED Kocka` (kerekített sarkú kijelző-pixelek), `Képregény` (eltolt hex/téglafal rács), `Vonal` (teljes sorfelbontású változó vastagságú rasztervonalak). **`K7 Háttér Mix`**: átsütő alapkép a rács mögött az olvashatóságért.

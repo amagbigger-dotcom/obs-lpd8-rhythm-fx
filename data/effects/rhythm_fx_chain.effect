@@ -992,105 +992,89 @@ float4 PS_Eval(VertData v_in)
         return float4(saturate(rgb), col.a);
     }
 
-    // 13: Halftone & Dot Matrix (Classic Dots, RGB LED Wall, CMYK/RGB Print Rosette, Diamond Matrix)
+    // 13: Halftone & Dot Matrix (Circles, Rounded OLED, Staggered Comic, Line Screen)
     if (effect_id == 13) {
         float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
-        float freq = lerp(145.0, 14.0, saturate(p1));
-        float ang = (p3 - 0.5) * PI; // -90..+90 deg
-        float con = lerp(0.75, 2.8, saturate(p2));
-        float sizeBoost = lerp(0.85, 1.38, saturate(p2));
+        float rows = lerp(120.0, 14.0, saturate(p1));
+
+        // K3 (p3): Grid angle (-90..+90 deg) with hardware-safe center snap to exact 0 deg
+        float ang = (abs(p3 - 0.5) <= 0.015) ? 0.0 : (p3 - 0.5) * PI;
+        float con = lerp(0.75, 2.2, saturate(p2));
         int hMode = (int)floor(saturate(p4) * 3.999);
         float colorMix = saturate(fx_add_glow); // K6: Mono <-> Color
-        float glowAmt  = saturate(fx_boost);    // K7: LED / Halftone Glow
-        float paperAmt = saturate(fx_mask);     // K8: Black Ground <-> Newsprint Paper / Ink Invert
-        float aa = max(freq / 1080.0, 0.025);
+        float bgKeep   = saturate(fx_boost);    // K7: Source Underlay Mix (0..55%)
+        float paperAmt = saturate(fx_mask);     // K8: Dark Ground <-> Paper Ink Invert
+
+        float pxPerCell = 1080.0 / rows;
+        float aa = clamp(1.2 / pxPerCell, 0.015, 0.085);
 
         float2 d = (uv - center) * float2(aspect, 1.0);
         float2 axInv = float2(1.0 / aspect, 1.0);
+        float2 rotD = rotate2D(d, ang);
+        float2 gridPos = rotD * rows;
 
-        if (hMode == 2) {
-            // Mode 2: Offset-Angle RGB / CMY Print Halftone Rosette
-            float angR = ang - 0.261799; // -15 deg
-            float angG = ang + 0.087266; // +5 deg
-            float angB = ang + 0.436332; // +25 deg
+        float4 rawSrc = image.Sample(textureSampler, uv);
+        float3 baseRgb;
+        float dotMask;
 
-            float2 gR = rotate2D(d, angR) * freq;
-            float2 gG = rotate2D(d, angG) * freq;
-            float2 gB = rotate2D(d, angB) * freq;
-
-            float2 uvR = center + rotate2D((floor(gR) + 0.5) / freq, -angR) * axInv;
-            float2 uvG = center + rotate2D((floor(gG) + 0.5) / freq, -angG) * axInv;
-            float2 uvB = center + rotate2D((floor(gB) + 0.5) / freq, -angB) * axInv;
-
-            float3 cR = saturate((image.Sample(textureSampler, uvR).rgb - 0.5) * con + 0.5);
-            float3 cG = saturate((image.Sample(textureSampler, uvG).rgb - 0.5) * con + 0.5);
-            float3 cB = saturate((image.Sample(textureSampler, uvB).rgb - 0.5) * con + 0.5);
-
-            float vR = lerp(dot(cR, float3(0.299, 0.587, 0.114)), cR.r, colorMix);
-            float vG = lerp(dot(cG, float3(0.299, 0.587, 0.114)), cG.g, colorMix);
-            float vB = lerp(dot(cB, float3(0.299, 0.587, 0.114)), cB.b, colorMix);
-
-            float radR = clamp(lerp(vR, 1.0 - vR, paperAmt) * 0.58 * sizeBoost, 0.0, 0.72);
-            float radG = clamp(lerp(vG, 1.0 - vG, paperAmt) * 0.58 * sizeBoost, 0.0, 0.72);
-            float radB = clamp(lerp(vB, 1.0 - vB, paperAmt) * 0.58 * sizeBoost, 0.0, 0.72);
-
-            float mR = 1.0 - smoothstep(radR - aa, radR + aa, length(frac(gR) - 0.5));
-            float mG = 1.0 - smoothstep(radG - aa, radG + aa, length(frac(gG) - 0.5));
-            float mB = 1.0 - smoothstep(radB - aa, radB + aa, length(frac(gB) - 0.5));
-
-            float3 darkScreen = float3(mR, mG, mB) * (1.0 + glowAmt * 0.75);
-            float3 paperScreen = float3(0.96, 0.94, 0.90) - float3(mR, mG, mB) * 0.88;
-            return float4(saturate(lerp(darkScreen, paperScreen, paperAmt)), 1.0);
-        }
-
-        // Modes 0, 1, 3 share aspect-corrected cell-centered sampling
-        float2 gridPos = rotate2D(d, ang) * freq;
-        float2 cid = floor(gridPos) + 0.5;
-        float2 cellUV = center + rotate2D(cid / freq, -ang) * axInv;
-        float4 baseCol = image.Sample(textureSampler, cellUV);
-        float3 adjCol = saturate((baseCol.rgb - 0.5) * con + 0.5);
-        float luma = dot(adjCol, float3(0.299, 0.587, 0.114));
-        float3 dotCol = lerp(float3(luma, luma, luma), adjCol, colorMix);
-        float2 cellLocal = frac(gridPos) - 0.5;
-
-        if (hMode == 1) {
-            // Mode 1: RGB Subpixel LED Matrix Wall
-            float3 emitter = max(dotCol * sizeBoost, 0.0);
-            float yBar = 1.0 - smoothstep(0.36 - aa, 0.44 + aa, abs(cellLocal.y));
-            float subPos = frac(gridPos.x) * 3.0;
-            float rPill = 1.0 - smoothstep(0.30 - aa, 0.42 + aa, abs(subPos - 0.5));
-            float gPill = 1.0 - smoothstep(0.30 - aa, 0.42 + aa, abs(subPos - 1.5));
-            float bPill = 1.0 - smoothstep(0.30 - aa, 0.42 + aa, abs(subPos - 2.5));
-            float3 subMask = float3(rPill, gPill, bPill) * yBar;
-
-            float3 ledLit = emitter * subMask * lerp(1.55, 2.35, glowAmt);
-            float3 ledHalo = emitter * glowAmt * 0.48 * exp(-dot(cellLocal, cellLocal) * 4.5);
-            float3 darkLed = ledLit + ledHalo;
-            float3 lcdPaper = float3(0.92, 0.93, 0.90) * (1.0 - 0.72 * (1.0 - emitter) * subMask);
-            return float4(saturate(lerp(darkLed, lcdPaper, paperAmt)), baseCol.a);
-        }
-
-        // Mode 0 (Circles) & Mode 3 (45 deg Diamonds)
-        float dotLuma = lerp(luma, 1.0 - luma, paperAmt);
-        float metric;
-        if (hMode == 0) {
-            metric = length(cellLocal);
+        if (hMode == 3) {
+            // Mode 3: Engraving / Variable-Width Line Screen (full sharpness along line!)
+            float lineRow = floor(gridPos.y) + 0.5;
+            float2 sampleUV = center + rotate2D(float2(gridPos.x / rows, lineRow / rows), -ang) * axInv;
+            baseRgb = saturate((image.Sample(textureSampler, sampleUV).rgb - 0.5) * con + 0.5);
+            float luma = dot(baseRgb, float3(0.299, 0.587, 0.114));
+            float dotLuma = lerp(luma, 1.0 - luma, paperAmt);
+            float halfThick = lerp(0.03, 0.47, pow(dotLuma, 0.85));
+            float yDist = abs(frac(gridPos.y) - 0.5);
+            dotMask = 1.0 - smoothstep(halfThick - aa, halfThick + aa, yDist);
         } else {
-            float2 rc = rotate2D(cellLocal, 0.78539816);
-            metric = max(abs(rc.x), abs(rc.y)) * 1.4142135;
+            float2 cellLocal;
+            float2 cellCenterGrid;
+
+            if (hMode == 2) {
+                // Mode 2: Staggered Brick / Hex Comic Halftone (stagger odd rows by 0.5)
+                float rowIdx = floor(gridPos.y);
+                float rowOffset = fmod(abs(rowIdx), 2.0) * 0.5;
+                float shiftedX = gridPos.x + rowOffset;
+                float colIdx = floor(shiftedX);
+                cellCenterGrid = float2(colIdx + 0.5 - rowOffset, rowIdx + 0.5);
+                cellLocal = float2(frac(shiftedX) - 0.5, frac(gridPos.y) - 0.5);
+            } else {
+                cellCenterGrid = floor(gridPos) + 0.5;
+                cellLocal = frac(gridPos) - 0.5;
+            }
+
+            float2 cellUV = center + rotate2D(cellCenterGrid / rows, -ang) * axInv;
+            baseRgb = saturate((image.Sample(textureSampler, cellUV).rgb - 0.5) * con + 0.5);
+            float luma = dot(baseRgb, float3(0.299, 0.587, 0.114));
+            float dotLuma = lerp(luma, 1.0 - luma, paperAmt);
+
+            if (hMode == 1) {
+                // Mode 1: Rounded OLED Matrix Tile
+                float halfBox = lerp(0.12, 0.45, pow(dotLuma, 0.78));
+                float corner = halfBox * 0.36;
+                float dist = length(max(abs(cellLocal) - (halfBox - corner), 0.0)) - corner;
+                dotMask = 1.0 - smoothstep(-aa, aa, dist);
+            } else {
+                // Mode 0 & Mode 2: Intact Crisp Circles (radius strictly <= 0.47, zero edge clipping!)
+                float rad = lerp(0.06, 0.47, pow(dotLuma, 0.85));
+                dotMask = 1.0 - smoothstep(rad - aa, rad + aa, length(cellLocal));
+            }
         }
 
-        float rad = clamp(dotLuma * 0.62 * sizeBoost, 0.0, 0.78);
-        float dotMask = 1.0 - smoothstep(rad - aa, rad + aa, metric);
-        float halo = exp(-metric * metric * lerp(8.5, 2.6, glowAmt)) * glowAmt * 0.65 * dotLuma;
+        float cellLuma = dot(baseRgb, float3(0.299, 0.587, 0.114));
+        float3 monoRgb = float3(cellLuma, cellLuma, cellLuma);
+        float3 tintRgb = lerp(monoRgb, baseRgb, colorMix);
 
-        float3 bgCol = lerp(float3(0.0, 0.0, 0.0), float3(0.96, 0.94, 0.90), paperAmt);
-        float3 fgDark = dotCol * lerp(1.25, 1.75, glowAmt);
-        float3 fgPaper = lerp(float3(0.06, 0.06, 0.08), dotCol * 0.85, colorMix);
-        float3 fgCol = lerp(fgDark, fgPaper, paperAmt);
+        float3 darkFg = saturate(tintRgb * 1.38 + float3(0.02, 0.02, 0.02));
+        float3 darkBg = rawSrc.rgb * (bgKeep * 0.55);
 
-        float3 outRgb = lerp(bgCol, fgCol, dotMask) + halo * fgDark * (1.0 - paperAmt * 0.75);
-        return float4(saturate(outRgb), baseCol.a);
+        float3 paperBg = lerp(float3(0.95, 0.93, 0.89), saturate(rawSrc.rgb * 0.45 + 0.55), bgKeep * 0.7);
+        float3 paperInk = lerp(float3(0.06, 0.06, 0.08), tintRgb * 0.82, colorMix);
+
+        float3 darkOut = lerp(darkBg, darkFg, dotMask);
+        float3 paperOut = lerp(paperBg, paperInk, dotMask);
+        return float4(saturate(lerp(darkOut, paperOut, paperAmt)), rawSrc.a);
     }
 
     // 14: Edge Glow & Neon Outline
