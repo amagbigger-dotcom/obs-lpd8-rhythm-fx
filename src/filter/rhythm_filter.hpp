@@ -58,6 +58,8 @@ struct RhythmFilterContext {
     mutable std::mutex camMutex;
     obs_source_t *camTapSource = nullptr;
     bool camShowingInc = false;
+    bool camActiveInc = false;
+    bool camIsPrivate = false;
     bool camRendering = false;
     std::string camSourceName;
     std::atomic<bool> camEnabled{false};
@@ -96,6 +98,13 @@ struct FilterInstanceInfo {
     std::string label;
     bool parentActive = false;
 };
+
+struct HardwareCameraInfo {
+    std::string friendlyName;
+    std::string deviceId;
+};
+
+std::vector<HardwareCameraInfo> enumerateHardwareCameras();
 
 void registerRhythmFilter();
 RhythmFilterContext *getActiveFilterContext();

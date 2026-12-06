@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.10.0-alpha` (LFO hossz `1/32..32` ütemre bővítve + **Kamera Mix** automatikus OBS kamera-érzékeléssel, 11 keverési móddal és `FX -> Csak Forrás / Kamera is` útválasztással)
+- **Verzió:** `v0.10.1-alpha` (Kamera Mix javítás: közvetlen Windows `[CAM]` hardver-érzékelés `win-dshow`-n keresztül + jelenetek/képvetítők kiszűrve + `CameraBlend` alfa-hiba javítva)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

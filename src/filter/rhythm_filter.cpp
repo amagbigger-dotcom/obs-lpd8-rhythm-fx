@@ -82,14 +82,126 @@ void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
     }
 }
 
+struct DshowFindContext {
+    std::string targetDevId;
+    obs_source_t *found = nullptr;
+};
+
+bool findExistingDshowCb(void *param, obs_source_t *source)
+{
+    auto *ctx = static_cast<DshowFindContext *>(param);
+    if (!ctx || ctx->found || !source)
+        return true;
+    const char *id = obs_source_get_id(source);
+    if (!id || std::string(id) != "dshow_input")
+        return true;
+    obs_data_t *s = obs_source_get_settings(source);
+    if (s) {
+        const char *devId = obs_data_get_string(s, "video_device_id");
+        if (devId && ctx->targetDevId == devId) {
+            ctx->found = obs_source_get_ref(source);
+        }
+        obs_data_release(s);
+    }
+    return ctx->found == nullptr;
+}
+
+obs_source_t *acquireCameraSource(RhythmFilterContext *ctx, const std::string &spec, bool *outIsPrivate)
+{
+    *outIsPrivate = false;
+    if (spec.empty())
+        return nullptr;
+
+    constexpr const char *kHwPrefix = "dshow:";
+    if (spec.rfind(kHwPrefix, 0) == 0) {
+        std::string devId = spec.substr(6);
+        if (devId.empty())
+            return nullptr;
+
+        // Reuse existing OBS dshow_input source for this camera if one already exists
+        DshowFindContext finder;
+        finder.targetDevId = devId;
+        obs_enum_sources(findExistingDshowCb, &finder);
+        if (finder.found) {
+            return finder.found;
+        }
+
+        // Otherwise create a hidden private dshow_input source directly for this Windows camera
+        obs_data_t *camSettings = obs_data_create();
+        obs_data_set_string(camSettings, "video_device_id", devId.c_str());
+        obs_data_set_bool(camSettings, "deactivate_when_not_showing", true);
+        obs_source_t *priv = obs_source_create_private("dshow_input", "LPD8 Rhythm FX Camera", camSettings);
+        obs_data_release(camSettings);
+        if (priv) {
+            *outIsPrivate = true;
+        }
+        return priv;
+    }
+
+    obs_source_t *src = obs_get_source_by_name(spec.c_str());
+    obs_source_t *parent = (ctx && ctx->source) ? obs_filter_get_parent(ctx->source) : nullptr;
+    if (src && (src == parent || src == ctx->source)) {
+        obs_source_release(src);
+        return nullptr;
+    }
+    return src;
+}
+
 void syncCameraShowing(RhythmFilterContext *ctx)
 {
     if (!ctx)
         return;
-    obs_source_t *targetSrc = nullptr;
     bool wantShow = ctx->camEnabled.load(std::memory_order_acquire);
+    std::string spec;
+    bool hasSrc = false;
+    {
+        std::lock_guard<std::mutex> lock(ctx->camMutex);
+        spec = ctx->camSourceName;
+        hasSrc = (ctx->camTapSource != nullptr);
+    }
+
+    // Lazy-open private DirectShow hardware camera only when CAM BE is turned ON,
+    // and release it immediately when CAM KI is clicked so webcam LED turns off!
+    if (wantShow && !hasSrc && !spec.empty()) {
+        bool isPriv = false;
+        obs_source_t *newSrc = acquireCameraSource(ctx, spec, &isPriv);
+        if (newSrc) {
+            obs_source_inc_showing(newSrc);
+            obs_source_inc_active(newSrc);
+            obs_source_t *raceOld = nullptr;
+            bool raceShow = false;
+            bool raceActive = false;
+            {
+                std::lock_guard<std::mutex> lock(ctx->camMutex);
+                if (ctx->camSourceName == spec && ctx->camEnabled.load(std::memory_order_acquire)) {
+                    raceOld = ctx->camTapSource;
+                    raceShow = ctx->camShowingInc;
+                    raceActive = ctx->camActiveInc;
+                    ctx->camTapSource = newSrc;
+                    ctx->camIsPrivate = isPriv;
+                    ctx->camShowingInc = true;
+                    ctx->camActiveInc = true;
+                    newSrc = nullptr;
+                }
+            }
+            if (raceOld) {
+                if (raceActive) obs_source_dec_active(raceOld);
+                if (raceShow) obs_source_dec_showing(raceOld);
+                obs_source_release(raceOld);
+            }
+            if (newSrc) {
+                obs_source_dec_active(newSrc);
+                obs_source_dec_showing(newSrc);
+                obs_source_release(newSrc);
+            }
+        }
+        return;
+    }
+
+    obs_source_t *targetSrc = nullptr;
     bool needInc = false;
     bool needDec = false;
+    bool releasePrivate = false;
 
     {
         std::lock_guard<std::mutex> lock(ctx->camMutex);
@@ -98,12 +210,24 @@ void syncCameraShowing(RhythmFilterContext *ctx)
                 targetSrc = obs_source_get_ref(ctx->camTapSource);
                 if (targetSrc) {
                     ctx->camShowingInc = true;
+                    ctx->camActiveInc = true;
                     needInc = true;
                 }
-            } else if (!wantShow && ctx->camShowingInc) {
-                targetSrc = obs_source_get_ref(ctx->camTapSource);
-                ctx->camShowingInc = false;
-                needDec = (targetSrc != nullptr);
+            } else if (!wantShow) {
+                if (ctx->camIsPrivate) {
+                    targetSrc = ctx->camTapSource;
+                    ctx->camTapSource = nullptr;
+                    needDec = ctx->camShowingInc;
+                    ctx->camShowingInc = false;
+                    ctx->camActiveInc = false;
+                    ctx->camIsPrivate = false;
+                    releasePrivate = true;
+                } else if (ctx->camShowingInc) {
+                    targetSrc = obs_source_get_ref(ctx->camTapSource);
+                    ctx->camShowingInc = false;
+                    ctx->camActiveInc = false;
+                    needDec = (targetSrc != nullptr);
+                }
             }
         }
     }
@@ -111,10 +235,13 @@ void syncCameraShowing(RhythmFilterContext *ctx)
     if (targetSrc) {
         if (needInc) {
             obs_source_inc_showing(targetSrc);
+            obs_source_inc_active(targetSrc);
         } else if (needDec) {
+            obs_source_dec_active(targetSrc);
             obs_source_dec_showing(targetSrc);
         }
         obs_source_release(targetSrc);
+        (void)releasePrivate;
     }
 }
 
@@ -124,38 +251,40 @@ void attachCameraSource(RhythmFilterContext *ctx, const char *sourceName)
         return;
 
     std::string newName = sourceName ? sourceName : "";
+    bool wantShow = ctx->camEnabled.load(std::memory_order_acquire);
+
     obs_source_t *newSrc = nullptr;
-    if (!newName.empty()) {
-        newSrc = obs_get_source_by_name(newName.c_str());
-        obs_source_t *parent = ctx->source ? obs_filter_get_parent(ctx->source) : nullptr;
-        if (newSrc && (newSrc == parent || newSrc == ctx->source)) {
-            obs_source_release(newSrc);
-            newSrc = nullptr;
+    bool newIsPrivate = false;
+    if (!newName.empty() && (wantShow || newName.rfind("dshow:", 0) != 0)) {
+        newSrc = acquireCameraSource(ctx, newName, &newIsPrivate);
+        if (!newSrc && newName.rfind("dshow:", 0) != 0) {
             newName.clear();
         }
     }
 
-    bool wantShow = ctx->camEnabled.load(std::memory_order_acquire);
-    obs_source_t *oldSrc = nullptr;
-    bool oldInc = false;
-
     if (newSrc && wantShow) {
         obs_source_inc_showing(newSrc);
+        obs_source_inc_active(newSrc);
     }
 
+    obs_source_t *oldSrc = nullptr;
+    bool oldShow = false;
+    bool oldActive = false;
     {
         std::lock_guard<std::mutex> lock(ctx->camMutex);
         oldSrc = ctx->camTapSource;
-        oldInc = ctx->camShowingInc;
+        oldShow = ctx->camShowingInc;
+        oldActive = ctx->camActiveInc;
         ctx->camTapSource = newSrc;
+        ctx->camIsPrivate = newIsPrivate;
         ctx->camShowingInc = (newSrc != nullptr && wantShow);
+        ctx->camActiveInc = (newSrc != nullptr && wantShow);
         ctx->camSourceName = newName;
     }
 
     if (oldSrc) {
-        if (oldInc) {
-            obs_source_dec_showing(oldSrc);
-        }
+        if (oldActive) obs_source_dec_active(oldSrc);
+        if (oldShow) obs_source_dec_showing(oldSrc);
         obs_source_release(oldSrc);
     }
 }
@@ -950,7 +1079,7 @@ gs_texture_t *renderCameraFrame(RhythmFilterContext *ctx,
     gs_texrender_reset(ctx->texRenderCam);
     if (gs_texrender_begin(ctx->texRenderCam, width, height)) {
         struct vec4 clearColor;
-        vec4_zero(&clearColor);
+        vec4_set(&clearColor, 0.0f, 0.0f, 0.0f, 1.0f);
         gs_clear(GS_CLEAR_COLOR, &clearColor, 0.0f, 0);
 
         float srcAspect = static_cast<float>(width) / static_cast<float>(height);
@@ -970,7 +1099,7 @@ gs_texture_t *renderCameraFrame(RhythmFilterContext *ctx,
         }
         gs_ortho(left, right, top, bottom, -100.0f, 100.0f);
         gs_blend_state_push();
-        gs_enable_blending(false);
+        gs_blend_function(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA);
         obs_source_video_render(camSrc);
         gs_blend_state_pop();
         gs_texrender_end(ctx->texRenderCam);
@@ -1358,6 +1487,28 @@ void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName)
             obs_data_release(settings);
         }
     }
+}
+
+std::vector<HardwareCameraInfo> enumerateHardwareCameras()
+{
+    std::vector<HardwareCameraInfo> result;
+    obs_properties_t *props = obs_get_source_properties("dshow_input");
+    if (!props)
+        return result;
+
+    obs_property_t *devProp = obs_properties_get(props, "video_device_id");
+    if (devProp && obs_property_get_type(devProp) == OBS_PROPERTY_LIST) {
+        size_t count = obs_property_list_item_count(devProp);
+        for (size_t i = 0; i < count; ++i) {
+            const char *name = obs_property_list_item_name(devProp, i);
+            const char *devId = obs_property_list_item_string(devProp, i);
+            if (name && name[0] && devId && devId[0]) {
+                result.push_back({name, devId});
+            }
+        }
+    }
+    obs_properties_destroy(props);
+    return result;
 }
 
 void setFilterCameraSource(RhythmFilterContext *ctx, const char *sourceName)

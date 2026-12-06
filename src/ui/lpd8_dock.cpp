@@ -52,33 +52,35 @@ bool enumAudioSourcesCb(void *param, obs_source_t *source)
     return true;
 }
 
-struct VideoEnumContext {
+struct CamEnumContext {
     obs_source_t *selfFilter = nullptr;
     obs_source_t *selfParent = nullptr;
-    QStringList cameras;
-    QStringList others;
+    QStringList obsCamNames;
+    QStringList obsCamDevIds;
 };
 
-bool enumVideoSourcesCb(void *param, obs_source_t *source)
+bool enumObsCamerasCb(void *param, obs_source_t *source)
 {
-    auto *ctx = static_cast<VideoEnumContext *>(param);
+    auto *ctx = static_cast<CamEnumContext *>(param);
     if (!ctx || !source || source == ctx->selfFilter || source == ctx->selfParent)
         return true;
 
-    uint32_t caps = obs_source_get_output_flags(source);
-    if ((caps & OBS_SOURCE_VIDEO) == 0)
+    const char *id = obs_source_get_id(source);
+    if (!id || std::string(id) != "dshow_input")
         return true;
 
     const char *name = obs_source_get_name(source);
-    const char *id = obs_source_get_id(source);
     if (!name || !name[0])
         return true;
 
-    QString qName = QString::fromUtf8(name);
-    if (id && (std::string(id) == "dshow_input" || std::string(id) == "v4l2_input" || std::string(id) == "av_capture_input")) {
-        ctx->cameras.append(qName);
-    } else {
-        ctx->others.append(qName);
+    ctx->obsCamNames.append(QString::fromUtf8(name));
+    obs_data_t *s = obs_source_get_settings(source);
+    if (s) {
+        const char *devId = obs_data_get_string(s, "video_device_id");
+        if (devId && devId[0]) {
+            ctx->obsCamDevIds.append(QString::fromUtf8(devId));
+        }
+        obs_data_release(s);
     }
     return true;
 }
@@ -815,19 +817,32 @@ void Lpd8Dock::populateDeviceCombos()
         curCam = QString::fromUtf8(ctx->camSourceName.c_str());
     }
     m_camCombo->clear();
-    m_camCombo->addItem("-- Nincs --", "");
-    VideoEnumContext vEnum;
-    vEnum.selfFilter = ctx ? ctx->source : nullptr;
-    vEnum.selfParent = (ctx && ctx->source) ? obs_filter_get_parent(ctx->source) : nullptr;
-    obs_enum_sources(enumVideoSourcesCb, &vEnum);
-    for (const QString &camName : vEnum.cameras) {
-        m_camCombo->addItem(QString("[CAM] %1").arg(camName), camName);
+    m_camCombo->addItem("-- Nincs kamera --", "");
+
+    CamEnumContext cEnum;
+    cEnum.selfFilter = ctx ? ctx->source : nullptr;
+    cEnum.selfParent = (ctx && ctx->source) ? obs_filter_get_parent(ctx->source) : nullptr;
+    obs_enum_sources(enumObsCamerasCb, &cEnum);
+    for (const QString &obsCam : cEnum.obsCamNames) {
+        m_camCombo->addItem(QString("[OBS CAM] %1").arg(obsCam), obsCam);
     }
-    for (const QString &srcName : vEnum.others) {
-        m_camCombo->addItem(srcName, srcName);
+
+    auto hwCams = filter::enumerateHardwareCameras();
+    QString firstSpec = cEnum.obsCamNames.isEmpty() ? QString() : cEnum.obsCamNames.first();
+    for (const auto &hw : hwCams) {
+        QString devIdQ = QString::fromUtf8(hw.deviceId.c_str());
+        if (cEnum.obsCamDevIds.contains(devIdQ)) {
+            continue; // Already listed via its OBS dshow_input source
+        }
+        QString spec = QString("dshow:%1").arg(devIdQ);
+        m_camCombo->addItem(QString("[CAM] %1").arg(QString::fromUtf8(hw.friendlyName.c_str())), spec);
+        if (firstSpec.isEmpty()) {
+            firstSpec = spec;
+        }
     }
-    if (curCam.isEmpty() && !vEnum.cameras.isEmpty() && ctx) {
-        curCam = vEnum.cameras.first();
+
+    if (curCam.isEmpty() && !firstSpec.isEmpty() && ctx) {
+        curCam = firstSpec;
         QByteArray utf8 = curCam.toUtf8();
         filter::setFilterCameraSource(ctx, utf8.constData());
     }

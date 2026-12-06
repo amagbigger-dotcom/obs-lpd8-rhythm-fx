@@ -227,3 +227,9 @@
   - **`rhythm_filter.hpp/.cpp`:** Automatikus OBS videóforrás/kamera (`dshow_input`) detektálás, `obs_source_inc_showing` / `dec_showing` életciklus-kezelés, középre igazított `texRenderCam` renderelés rekurzióvédelemmel, valamint `Pre-FX` (`FX: Kamera is!`) és `Post-FX` (`FX: Csak Forrás`) jelút.
   - **`rhythm_fx_chain.effect` (`CameraBlend` technika):** 11 keverési mód (*Normál, Szendvics Add, Screen, Szendvics Multiply, Negatív Különbség, Pozitív Kivonás, Inverz Kivonás, Exclusion, Overlay, Világosabb, Sötétebb*).
   - **`lpd8_dock.hpp/.cpp`:** Kompakt `Kamera:` sáv (`CAM BE/KI`, `Keverés`, `Mix %`, `FX: Csak Forrás / Kamera is!`) és mentés/betöltés OBS beállításokba + JSON presetekbe.
+
+## [v0.10.1-alpha] - 2026-12-06
+- **Kamera érzékelés & renderelés javítás:**
+  - **Tiszta kameraválasztó:** Eltávolítva az összes irreleváns `Jelenet / Képvetítő / Kép / Spout` elem a `Kamera:` listából; helyette közvetlenül érzékeli a Windows kamerákat (`obs_get_source_properties("dshow_input")` → `video_device_id`) és az OBS-ben lévő `[OBS CAM]` kamerákat.
+  - **Privát `dshow_input` életciklus:** `CAM BE` gombra megnyitja a kiválasztott hardver-kamerát (`obs_source_inc_showing` + `obs_source_inc_active`), `CAM KI`-re elengedi.
+  - **`CameraBlend` alfa javítás:** Megszüntetve a `b.a == 0` miatti láthatatlan keverési hiba (`renderCameraFrame` átlátszatlan háttértörléssel + `PSCameraBlend` közvetlen `crossfade` keveréssel).
