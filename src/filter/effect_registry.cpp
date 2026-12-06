@@ -8,7 +8,7 @@ const std::array<EffectDescriptor, EffectRegistry::kEffectCount> &EffectRegistry
     static const std::array<EffectDescriptor, kEffectCount> kEffects = {{
         {0,  "kaleidoscope",  "01. Kaleidoszkóp (Kaleidoscope)",      {"Szeletek", "Zoom", "X Eltolás", "Y Eltolás", "Wet/Dry", "Hue", "Sat", "Twist"},               {0.30f, 0.45f, 0.50f, 0.50f, 1.00f, 0.00f, 0.50f, 0.00f}},
         {1,  "fisheye",       "02. Halszemoptika (Fisheye)",          {"Torzítás", "Zoom", "Kromatika", "Lencse Keret", "Wet/Dry", "Hue", "Sat", "Luma Cut"},         {0.72f, 0.50f, 0.30f, 0.00f, 1.00f, 0.00f, 0.50f, 0.00f}},
-        {2,  "rgb_grid",      "03. RGB Rács & Színcsatorna",          {"Rács Sűrűség", "Red (Piros)", "Green (Zöld)", "Blue (Kék)", "Wet/Dry", "Hue", "Sat", "Luma Cut"}, {0.25f, 1.00f, 0.85f, 1.00f, 1.00f, 0.00f, 0.50f, 0.00f}},
+        {2,  "rgb_grid",      "03. RGB Rács & Videófal",              {"Rács Sűrűség", "Csempe RGB", "Modul Keret", "Sor Futás", "Wet/Dry", "Hue", "Sat", "Sakktábla Invert"},     {0.30f, 0.35f, 0.25f, 0.50f, 1.00f, 0.00f, 0.50f, 0.00f}},
         {3,  "wave_warp",     "04. Hullámtorzító (Wave Warp)",        {"Amplitúdó", "Frekvencia", "Fázis", "Radiális Mix", "Wet/Dry", "Hue", "Sat", "Luma Cut"},      {0.40f, 0.50f, 0.30f, 0.20f, 1.00f, 0.00f, 0.50f, 0.00f}},
         {4,  "pixelate",      "05. Pixelate & Mozaik",                {"Pixelméret", "Rácsvonal", "Kerekítés", "Színkvantálás", "Wet/Dry", "Hue", "Sat", "Luma Cut"}, {0.30f, 0.20f, 0.00f, 0.00f, 1.00f, 0.00f, 0.50f, 0.00f}},
         {5,  "rgb_split",     "06. RGB Eltolás (Chromatic Split)",    {"Távolság", "Szög", "Radiális Split", "Csatorna Fázis", "Wet/Dry", "Hue", "Sat", "Luma Cut"},  {0.35f, 0.00f, 0.40f, 0.00f, 1.00f, 0.00f, 0.50f, 0.00f}},

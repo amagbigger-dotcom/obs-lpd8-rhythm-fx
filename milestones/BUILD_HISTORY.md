@@ -95,3 +95,11 @@
 - **`01. Kaleidoszkóp` visszaállítva (`K8 Twist`):** `Szeletek (2..16)`, `Zoom`, `X Eltolás`, `Y Eltolás`, `Wet/Dry`, `Hue`, `Sat`, `Twist` (szimmetrikus spirál csavarás, `Luma Cut` nélkül).
 - **`02. Halszemoptika` (`K8 Luma Cut`):** `Torzítás`, `Zoom`, `Kromatika`, `Lencse Keret`, `Wet/Dry`, `Hue`, `Sat`, `Luma Cut`.
 - **`03–16` effektek:** Megtartották a meglévő működésüket és paramétereiket (`K1–K4` + `Wet/Dry / Hue / Sat / Luma Cut`), készen arra, hogy egyesével hangoljuk őket tovább.
+
+## [v0.6.1-alpha] — 2026-12-06 — `03. RGB Rács & Videófal` Rewrite & Checkerboard Invert
+- **`03. RGB Rács & Videófal` (`effect_id == 2`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):**
+  - **`K1 Rács Sűrűség`:** Folytonos `1×1..10×10` tükör-csempe skálázás középpontból (LFO-ra sem pattog).
+  - **`K2 Csempe RGB`:** Csempénként eltérő HSV színfázisú klub-videófal színezés (a korábbi `2.0×` kiégés helyett).
+  - **`K3 Modul Keret`:** Anti-aliased sötét LED-panel elválasztó keret a csempék között.
+  - **`K4 Sor Futás`:** Páros/páratlan sorokat ellentétesen elcsúsztató periodikus csempe-mozgatás (`50% = 0`, `0% == 100%`).
+  - **`K8 Sakktábla Invert`:** A páratlan sakktábla csempéket fokozatosan negatívba fordítja (`Luma Cut` kikapcsolva ezen az effekten).

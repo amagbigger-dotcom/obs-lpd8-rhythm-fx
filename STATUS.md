@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.0-alpha` (Teljesen független 8-potméteres `EffectDescriptor` mind a 16 effekthez; `01. Kaleidoszkóp` visszakapta a `K8 Twist`-et, `02. Halszemoptika` a `K8 Luma Cut`-ot, `03–16` érintetlenül előkészítve)
+- **Verzió:** `v0.6.1-alpha` (`03. RGB Rács & Videófal` újraírás: folytonos `1×1..10×10` rács, `Csempe RGB`, `Modul Keret`, `Sor Futás` és `K8 Sakktábla Invert`; független `K1–K8` rendszer)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

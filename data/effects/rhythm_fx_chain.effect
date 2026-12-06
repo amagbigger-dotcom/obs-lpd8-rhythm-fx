@@ -161,14 +161,39 @@ float4 PS_Eval(VertData v_in)
         return col;
     }
 
-    // 2: RGB Grid & Channel Matrix (P1=Grid, P2=Red, P3=Green, P4=Blue)
+    // 2: RGB Grid & Video Wall (P1=Grid, P2=Tile RGB, P3=Module Bezel, P4=Row Pan, K8/fx_mask=Checker Invert)
     if (effect_id == 2) {
-        float grid = max(1.0, floor(1.0 + p1 * 15.0));
-        float2 guv = frac(uv * grid);
-        float4 col = image.Sample(textureSampler, guv);
-        col.r *= (p2 * 2.0);
-        col.g *= (p3 * 2.0);
-        col.b *= (p4 * 2.0);
+        float grid = 1.0 + clamp(p1, 0.0, 1.0) * 9.0;
+        float2 scaled = (uv - 0.5) * grid + 0.5;
+        float rowIdx = floor(scaled.y);
+        float rowParity = (frac(rowIdx * 0.5) > 0.25) ? -1.0 : 1.0;
+        float rowShift = (p4 - 0.5) * 2.0 * rowParity; // Period 2.0 under mirror wrap => 0% == 100%
+        float2 tilePos = float2(scaled.x + rowShift, scaled.y);
+        float2 tileIdx = floor(tilePos);
+        float2 tileLocal = frac(tilePos);
+
+        float2 guv = 1.0 - abs(frac(tilePos * 0.5) * 2.0 - 1.0);
+        float4 col = image.Sample(wrapSampler, guv);
+
+        if (p2 > 0.001) {
+            float tilePhase = frac(tileIdx.x * 0.37 + tileIdx.y * 0.61);
+            float3 panelTint = hsv2rgb(float3(tilePhase, 0.85, 1.0));
+            col.rgb = lerp(col.rgb, col.rgb * panelTint * 1.35, saturate(p2));
+        }
+
+        if (fx_mask > 0.001) {
+            float checker = (frac((tileIdx.x + tileIdx.y) * 0.5) > 0.25) ? 1.0 : 0.0;
+            col.rgb = lerp(col.rgb, 1.0 - col.rgb, checker * saturate(fx_mask));
+        }
+
+        if (p3 > 0.001) {
+            float border = p3 * 0.14;
+            float2 edgeDist = min(tileLocal, 1.0 - tileLocal);
+            float minEdge = min(edgeDist.x, edgeDist.y);
+            float aa = max(0.002, grid * max(texel_size.x, texel_size.y));
+            float frameMask = smoothstep(border - aa, border + aa, minEdge);
+            col.rgb *= lerp(0.08, 1.0, frameMask);
+        }
         return saturate(col);
     }
 
@@ -416,9 +441,9 @@ float4 PSMain(VertData v_in) : TARGET
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope where K8 = Twist)
+    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope [Twist] and 03. RGB Grid [Checker Invert])
     float fxAlpha = fx.a;
-    if (effect_id != 0 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;
