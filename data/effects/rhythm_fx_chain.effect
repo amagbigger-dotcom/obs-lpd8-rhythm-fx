@@ -630,23 +630,16 @@ float4 PS_Eval(VertData v_in)
             screenMask = 1.0 - smoothstep(-0.012, 0.006, bezelDist);
         }
 
-        // K7 (fx_boost): V-Hold vertical roll & black sync bar
-        float vhold = saturate(fx_boost);
+        // K7 (fx_boost): Analog Tape Wear (horizontal sync micro-jitter & bandwidth loss)
+        float wear = saturate(fx_boost);
         float2 vuv = cuv;
-        float vbiDark = 1.0;
-        if (vhold > 0.005) {
-            if (vhold < 0.20) {
-                float bounce = sin(time_sec * 28.0) * (vhold / 0.20) * 0.025;
-                vuv.y = frac(vuv.y + bounce);
-            } else {
-                float rollPhase = frac(time_sec * 0.75);
-                vuv.y = frac(vuv.y - rollPhase);
-                float barH = lerp(0.03, 0.12, (vhold - 0.20) / 0.80);
-                float dBar = min(vuv.y, 1.0 - vuv.y);
-                float barMask = smoothstep(barH, barH * 0.35, dBar);
-                vbiDark = 1.0 - barMask;
-                vuv.x += barMask * (hash21(float2(floor(vuv.y * 240.0), floor(time_sec * 30.0))) - 0.5) * 0.08 * vhold;
-            }
+        if (wear > 0.005) {
+            float wTick = floor(time_sec * 24.0);
+            float wRow = floor(vuv.y * 280.0);
+            float flutter = sin(time_sec * 19.0) * 0.0025 + sin(vuv.y * 90.0 + time_sec * 23.0) * 0.0018;
+            float lineWobble = (hash21(float2(wRow, wTick)) - 0.5) * 0.0055;
+            vuv.x += (flutter + lineWobble) * wear;
+            vuv.y += sin(time_sec * 11.0) * 0.0025 * wear;
         }
 
         // K2 (p2): Realistic VHS Tracking snow band + VCR bottom head-switching tear
@@ -656,19 +649,37 @@ float4 PS_Eval(VertData v_in)
             float bandPos = frac(-time_sec * 0.22);
             float dBand = abs(frac(vuv.y - bandPos + 0.5) - 0.5);
             float bandMask = smoothstep(lerp(0.04, 0.16, trackAmt), 0.0, dBand);
-            float rowIdx = floor(vuv.y * 240.0);
-            float tTick = floor(time_sec * 24.0);
+            float rowIdx = floor(vuv.y * 260.0);
+            float tTick = floor(time_sec * 26.0);
             float rowJitter = (hash21(float2(rowIdx, tTick)) - 0.5) * bandMask * trackAmt * 0.12;
             float headSwitch = smoothstep(0.93, 0.995, vuv.y) * (hash21(float2(rowIdx, tTick + 9.0)) - 0.5) * trackAmt * 0.10;
             vuv.x += rowJitter + headSwitch;
 
+            // Soft horizontally-correlated analog RF snow wisps inside tracking band
+            float tx = vuv.x * 28.0;
+            float tx0 = floor(tx);
+            float tf = frac(tx);
+            tf = tf * tf * (3.0 - 2.0 * tf);
+            float dEnv = lerp(hash21(float2(tx0, rowIdx + tTick * 7.0)), hash21(float2(tx0 + 1.0, rowIdx + tTick * 7.0)), tf);
             float streakHash = hash21(float2(rowIdx, tTick + 3.0));
-            float dashHash = hash21(float2(floor(vuv.x * 48.0), rowIdx + tTick * 7.0));
-            trackSnow = bandMask * step(1.0 - trackAmt * 0.65, streakHash) * step(0.45, dashHash) * 0.85;
+            float fx2 = vuv.x * 140.0;
+            float f2 = lerp(hash21(float2(floor(fx2), rowIdx + tTick * 11.0)), hash21(float2(floor(fx2) + 1.0, rowIdx + tTick * 11.0)), frac(fx2));
+            trackSnow = bandMask * smoothstep(1.0 - trackAmt * 0.70, 1.0, streakHash) * smoothstep(0.42, 0.92, dEnv) * (0.45 + 0.55 * f2) * 0.85;
         }
 
-        // K4 (p4): Analog VHS Y/C Chroma Smear (sharp luma + blurry color bleed)
+        // K4 (p4): Analog VHS Y/C Chroma Smear + K7 (wear): Horizontal VHS bandwidth softening
         float4 baseSample = image.Sample(wrapSampler, vuv);
+        if (wear > 0.005) {
+            float hw = wear * 0.0055;
+            float4 bL1 = image.Sample(wrapSampler, vuv - float2(hw, 0.0));
+            float4 bR1 = image.Sample(wrapSampler, vuv + float2(hw, 0.0));
+            float4 bL2 = image.Sample(wrapSampler, vuv - float2(hw * 2.2, 0.0));
+            float4 bR2 = image.Sample(wrapSampler, vuv + float2(hw * 2.2, 0.0));
+            float4 softTap = (baseSample * 0.32 + (bL1 + bR1) * 0.24 + (bL2 + bR2) * 0.10);
+            // Subtle analog ringing / sharpening edge halo + overall bandwidth softness
+            float4 ring = softTap + (bL1 - bR2) * 0.14 * wear;
+            baseSample = lerp(baseSample, saturate(ring), wear * 0.90);
+        }
         float4 col = baseSample;
         float bleedAmt = saturate(p4);
         if (bleedAmt > 0.005) {
@@ -707,15 +718,38 @@ float4 PS_Eval(VertData v_in)
             col.rgb *= scanMult * lerp(float3(1.0, 1.0, 1.0), maskRgb, scanAmt * 0.75);
         }
 
-        // K3 (p3): Analog Tape Grain + VHS horizontal white dropout bursts
+        // K3 (p3): Horizontally-correlated Analog Tape Grain + soft tapered RF static wisps
         float noiseAmt = saturate(p3);
         if (noiseAmt > 0.005) {
-            float grain = (hash21(vuv * 420.0 + time_sec * 57.0) - 0.5) * noiseAmt * 0.32;
-            float dRow = floor(vuv.y * 220.0);
-            float dTick = floor(time_sec * 20.0);
-            float dropGate = step(1.0 - noiseAmt * 0.055, hash21(float2(dRow, dTick)));
-            float dropDash = step(0.55, hash21(float2(floor(vuv.x * 14.0), dRow + dTick * 5.0)));
-            col.rgb += grain + dropGate * dropDash * 0.75;
+            float nTick = floor(time_sec * 30.0);
+            float nRow = floor(vuv.y * 360.0);
+
+            // Horizontally band-limited smooth luma & chroma tape grain
+            float gx = vuv.x * 165.0;
+            float gx0 = floor(gx);
+            float gf = frac(gx);
+            gf = gf * gf * (3.0 - 2.0 * gf);
+            float lNoise = lerp(hash21(float2(gx0, nRow + nTick * 13.0)), hash21(float2(gx0 + 1.0, nRow + nTick * 13.0)), gf) - 0.5;
+            float cx = vuv.x * 75.0;
+            float cx0 = floor(cx);
+            float cf = frac(cx);
+            float rTint = lerp(hash21(float2(cx0, nRow + nTick * 19.0 + 3.0)), hash21(float2(cx0 + 1.0, nRow + nTick * 19.0 + 3.0)), cf) - 0.5;
+            float bTint = lerp(hash21(float2(cx0, nRow + nTick * 23.0 + 7.0)), hash21(float2(cx0 + 1.0, nRow + nTick * 23.0 + 7.0)), cf) - 0.5;
+            float3 analogGrain = (float3(lNoise, lNoise, lNoise) * 0.24 + float3(rTint, -0.3 * (rTint + bTint), bTint) * 0.12) * noiseAmt;
+
+            // Soft feathered analog dropout wisps (smoothstep tapered edges, never digital blocks)
+            float wRow = floor(vuv.y * 260.0);
+            float wTick = floor(time_sec * 24.0);
+            float wx = vuv.x * 11.0;
+            float wx0 = floor(wx);
+            float wf = frac(wx);
+            wf = wf * wf * (3.0 - 2.0 * wf);
+            float wEnv = lerp(hash21(float2(wx0, wRow + wTick * 5.0)), hash21(float2(wx0 + 1.0, wRow + wTick * 5.0)), wf);
+            float wFine = lerp(hash21(float2(floor(vuv.x * 95.0), wRow + wTick * 11.0)), hash21(float2(floor(vuv.x * 95.0) + 1.0, wRow + wTick * 11.0)), frac(vuv.x * 95.0));
+            float wGate = smoothstep(1.0 - noiseAmt * 0.08, 1.0, hash21(float2(wRow, wTick + 17.0)));
+            float wisp = wGate * smoothstep(0.55, 0.94, wEnv) * (0.35 + 0.65 * wFine) * 0.65;
+
+            col.rgb += analogGrain + wisp;
         }
 
         col.rgb += trackSnow;
@@ -731,7 +765,7 @@ float4 PS_Eval(VertData v_in)
             col.rgb = lerp(col.rgb, washed * vig, tape);
         }
 
-        col.rgb *= vbiDark * screenMask;
+        col.rgb *= screenMask;
         return saturate(col);
     }
 

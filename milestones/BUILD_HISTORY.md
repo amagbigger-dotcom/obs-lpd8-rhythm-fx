@@ -173,3 +173,8 @@
   - **`K2 VHS Tracking` & `K3 Szalag Zaj`:** Mozgó fehér havas tracking sáv, alsó head-switching törés, analóg szemcse és vízszintes tape dropout villanások.
   - **`K4 Színvérzés`:** Valódi Y/C *chroma smear* (éles luma mellett vízszintesen szétfolyó színcsatorna).
   - **A verzió (`K6–K8`):** `K6 CRT Görbület` (domború képcső + kerekített TV-keret), `K7 V-Hold Futás` (függőleges sync-gördülés fekete VBI sávval), `K8 Analóg Kazetta` (megfakult VHS feketék, meleg szín és TV-vignetta); a közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.7.5-alpha] - 2026-12-06
+- **`11. CRT & VHS Szalag` analóg finomítás (`effect_id == 10`):**
+  - **`K3 Szalag Zaj` és `K2 VHS Tracking` fehér csíkok:** Kockás/digitális `floor(x)` blokkok eltávolítva; helyettük simán interpolált, vízszintesen elnyújtott analóg luma/chroma szemcse és lágy szélű RF szalag-sercegés (*tapered dropout wisps*).
+  - **`K7 V-Hold Futás` → `K7 Szalag Kopás` (`B verzió`):** Többgenerációs másolt VHS szalag hatás (vízszintes sávszélesség-lágyítás, finom analóg edge ringing, mikro-sorremegés és szalag-lebegés).

@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.7.4-alpha` (`11. CRT & VHS Szalag` újraírva: RGB foszfor scanline, valódi VHS tracking sáv, chroma smear, `K6 CRT Görbület`, `K7 V-Hold Futás`, `K8 Analóg Kazetta`)
+- **Verzió:** `v0.7.5-alpha` (`11. CRT & VHS Szalag` finomítva: `K3` & `K2` valódi vízszintesen elnyújtott analóg szalagzajra cserélve, `K7 V-Hold` lecserélve `Szalag Kopás`-ra)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
