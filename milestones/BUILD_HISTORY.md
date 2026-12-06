@@ -138,3 +138,9 @@
 ## [v0.6.8-alpha] — 2026-12-06 — Bold & Distinct `06. RGB Eltolás` Refinement
 - **`06. RGB Eltolás` (`effect_id == 5`, `rhythm_fx_chain.effect`, `effect_registry.cpp`, `lpd8_dock.cpp`):**
   - Lecserélve minden alig észrevehető paraméter azonnal látványosakra: **`K4 Hullám RGB`** (kígyózó csatorna-hullám), **`K6 Glitch Csíkok`** (erős vízszintes RGB csíktörések), **`K7 RGB Forgatás`** (`-18°..+18°` ellentétes R/B elforgatás), **`K8 Neon Szegély`** (szétvált R/B kontúrok kiemelése).
+
+## [v0.6.9-alpha] — 2026-12-06 — `07. Cyber Slice Glitch` Rewrite with Beat Step, Column Tear & Digital Noise
+- **`07. Cyber Slice Glitch` (`effect_id == 6`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):**
+  - Eltávolítva a fix `18 Hz / 12 Hz` önálló villódzás; helyette **`K6 Ütem Lépés`** (`0%` = fagyasztott, feltekerve BPM `beat_phase` szinkron lépések).
+  - **`K1 Sáv Sűrűség`**, **`K2 X Törés`**, **`K3 Blokk Glitch`** (2D MPEG X+Y blokk-korrupció), **`K4 Inverzió`** (erős negatív inverzió).
+  - **`K7 Oszlop Törés`** (`50% = 0`, függőleges oszlop-tépés), **`K8 Digitális Zaj`** (statikus TV-hó, RGB hibapixelek és vonalkód-csíkok); a közös `Hue / Sat / Luma Cut` levéve róla.

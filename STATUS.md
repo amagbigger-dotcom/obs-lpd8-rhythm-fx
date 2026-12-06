@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.8-alpha` (`06. RGB Eltolás` látványosra átépítve: `Távolság / Szög / Radiális / Hullám RGB / Wet/Dry / Glitch Csíkok / RGB Forgatás / Neon Szegély`)
+- **Verzió:** `v0.6.9-alpha` (`07. Cyber Slice Glitch` újraírva: BPM `beat_phase` szinkron `K6 Ütem Lépés`, 2D `Blokk Glitch`, `K7 Oszlop Törés`, `K8 Digitális Zaj`)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

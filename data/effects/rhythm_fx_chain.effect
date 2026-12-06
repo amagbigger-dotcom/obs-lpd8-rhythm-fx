@@ -337,23 +337,64 @@ float4 PS_Eval(VertData v_in)
         return float4(res, gCol.a);
     }
 
-    // 6: Cyber Slice Glitch
+    // 6: Cyber Slice Glitch (P1=Slices, P2=X Tear, P3=Block Glitch, P4=Invert, K6=Beat Step, K7=Y Column Tear, K8=Digital Noise)
     if (effect_id == 6) {
-        float slices = 4.0 + p1 * 48.0;
+        float slices = 4.0 + clamp(p1, 0.0, 1.0) * 38.0;
+        float xTear = clamp(p2, 0.0, 1.0);
+        float blockAmt = clamp(p3, 0.0, 1.0);
+        float invAmt = clamp(p4, 0.0, 1.0);
+        float beatSync = clamp(fx_add_glow, 0.0, 1.0);
+        float colTear = (clamp(fx_boost, 0.0, 1.0) - 0.5) * 2.0; // 50% = 0 neutral
+        float noiseAmt = clamp(fx_mask, 0.0, 1.0);
+
+        float seed = 1.0;
+        if (beatSync > 0.01) {
+            float steps = floor(1.0 + beatSync * 15.0);
+            seed = floor(beat_phase * steps) * 1.37 + floor(time_sec * 0.5) * 7.13;
+        }
+
         float row = floor(uv.y * slices);
-        float rnd = hash21(float2(row, floor(time_sec * 18.0)));
-        float active_slice = step(1.0 - p1, rnd);
-        float shift = (rnd - 0.5) * p2 * 0.35 * active_slice;
-        float2 block_id = floor(uv * float2(12.0, 16.0));
-        float block_rnd = hash21(block_id + floor(time_sec * 12.0));
-        if (block_rnd < p3 * 0.35) {
-            shift += (block_rnd - 0.2) * 0.2;
+        float rndRow = hash21(float2(row, seed + 1.0));
+        float activeSlice = step(0.35, rndRow);
+        float shiftX = (rndRow - 0.5) * xTear * 0.55 * activeSlice;
+
+        float colSlices = 6.0 + clamp(p1, 0.0, 1.0) * 28.0;
+        float colIdx = floor(uv.x * colSlices);
+        float rndCol = hash21(float2(colIdx, seed + 19.3));
+        float activeCol = step(0.40, rndCol);
+        float shiftY = (rndCol - 0.5) * abs(colTear) * 0.50 * activeCol * (colTear >= 0.0 ? 1.0 : -1.0);
+
+        float2 blockId = floor(uv * float2(14.0, 12.0));
+        float blockRnd = hash21(blockId + float2(seed * 0.7, seed * 1.1));
+        float activeBlock = (blockRnd < blockAmt * 0.65) ? 1.0 : 0.0;
+        if (activeBlock > 0.5) {
+            shiftX += (hash21(blockId + 3.1) - 0.5) * blockAmt * 0.45;
+            shiftY += (hash21(blockId + 9.7) - 0.5) * blockAmt * 0.30;
         }
-        float4 col = image.Sample(wrapSampler, float2(uv.x + shift, uv.y));
-        if (active_slice > 0.5 && rnd > (1.0 - p4 * 0.5)) {
-            col.rgb = 1.0 - col.rgb;
+
+        float2 guv = 1.0 - abs(frac(float2(uv.x + shiftX, uv.y + shiftY) * 0.5) * 2.0 - 1.0);
+        float4 col = image.Sample(wrapSampler, guv);
+
+        if (invAmt > 0.001) {
+            float invZone = max(activeBlock, (activeSlice > 0.5 && rndRow > 0.65) ? 1.0 : 0.0);
+            col.rgb = lerp(col.rgb, 1.0 - col.rgb, invZone * invAmt);
         }
-        return col;
+
+        if (noiseAmt > 0.001) {
+            float2 fineCell = floor(uv * float2(240.0, 120.0));
+            float n1 = hash21(fineCell + float2(seed * 3.3, seed * 5.7));
+            float n2 = hash21(float2(floor(uv.y * 160.0), seed * 2.1));
+            float3 staticCol = float3(
+                hash21(fineCell + seed * 1.1),
+                hash21(fineCell + seed * 2.3),
+                hash21(fineCell + seed * 3.7)
+            );
+            float lineHit = step(1.0 - noiseAmt * 0.35, n2);
+            float grainMix = noiseAmt * (0.28 + 0.55 * max(activeBlock, lineHit));
+            col.rgb = lerp(col.rgb, lerp(staticCol, float3(n1, n1, n1), 0.5), clamp(grainMix, 0.0, 0.92));
+        }
+
+        return saturate(col);
     }
 
     // 7: Swirl / Twirl
@@ -525,22 +566,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04, 05, 06 use custom K6/K7)
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04, 05, 06, 07 use custom K6/K7)
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06)
+    // Per-effect K8 = Luma Cut (skipped on 01, 03, 04, 05, 06, 07)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && effect_id != 4 && effect_id != 5 && effect_id != 6 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;
