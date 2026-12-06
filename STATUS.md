@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.6.2-alpha` (`03. RGB Rács & Videófal` `K8` lecserélve `Oszlop Futás`-ra a `K4 Sor Futás` mellé)
+- **Verzió:** `v0.6.3-alpha` (`04. Hullámtorzító` teljesen újraírva: kikapcsolt önálló `time_sec`, `16:9` arányhelyes lineáris/kereszt/radiális hullámok, `K6 Turbulencia`, `K7 Hullám Szög`, `K8 Kromatika`; `Hue`/`Sat` eltávolítva róla)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

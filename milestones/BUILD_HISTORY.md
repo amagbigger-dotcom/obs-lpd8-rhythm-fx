@@ -106,3 +106,9 @@
 
 ## [v0.6.2-alpha] — 2026-12-06 — `03. RGB Rács` `K8 Oszlop Futás`
 - **`03. RGB Rács & Videófal` (`effect_id == 2`, `rhythm_fx_chain.effect`, `effect_registry.cpp`):** A `Sakktábla Invert` helyére bekerült a **`K8 Oszlop Futás`** (páros/páratlan oszlopok ellentétes függőleges mozgatása `0% = 0`, `100%` körbeér), párban a `K4 Sor Futás`-sal.
+
+## [v0.6.3-alpha] — 2026-12-06 — `04. Hullámtorzító (Wave Warp)` Rewrite with Custom `K6–K8`
+- **`04. Hullámtorzító` (`effect_id == 3`, `rhythm_fx_chain.effect`, `effect_registry.cpp`, `lpd8_dock.cpp`):**
+  - Eltávolítva a nem-szinkronizált `time_sec * 3.0` mozgás (`K3 Fázis` `0°–360°` tisztán ütemre/LFO-ra vezérelhető), javítva a `16:9` képarány és a középpont-szakadás.
+  - **`K1 Amplitúdó` (`0.22`-ig)**, **`K2 Frekvencia`**, **`K3 Fázis` (`0°–360°`)**, **`K4 Hullám Mód`** (`0%` Vízszintes → `50%` Folyékony X+Y Kereszt → `100%` Kerek Radiális vízcsepp).
+  - **`K5 Wet/Dry`**, **`K6 Turbulencia`** (másod-harmonikus fodrozódás), **`K7 Hullám Szög`** (`-180°..+180°`, `50% = 0°`), **`K8 Kromatika`** (hullám-menti RGB prizma fénytörés); a közös `Hue / Sat / Luma Cut` teljesen levéve erről az effektről.

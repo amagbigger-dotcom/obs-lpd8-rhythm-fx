@@ -199,18 +199,52 @@ float4 PS_Eval(VertData v_in)
         return saturate(col);
     }
 
-    // 3: Wave / Ripple Warp
+    // 3: Wave / Ripple Warp (P1=Amp, P2=Freq, P3=Phase, P4=Mode, K6=Turbulence, K7=Angle, K8=Chromatic Prism)
     if (effect_id == 3) {
-        float amp = p1 * 0.08;
-        float freq = 4.0 + p2 * 40.0;
-        float phase = p3 * 2.0 * PI + time_sec * 3.0;
-        float radial = p4;
-        float2 d = uv - center;
+        float aspect = (texel_size.x > 1.0e-6 && texel_size.y > 1.0e-6) ? (texel_size.y / texel_size.x) : (16.0 / 9.0);
+        float amp = clamp(p1, 0.0, 1.0) * 0.22;
+        float freq = 2.0 + clamp(p2, 0.0, 1.0) * 44.0;
+        float phase = p3 * 2.0 * PI;
+        float mode = clamp(p4, 0.0, 1.0);
+        float turb = clamp(fx_add_glow, 0.0, 1.0);
+        float ang = (fx_boost - 0.5) * 2.0 * PI;
+        float chroma = clamp(fx_mask, 0.0, 1.0);
+
+        float2 d = (uv - center) * float2(aspect, 1.0);
         float dist = length(d);
-        float2 wave_lin = float2(sin(uv.y * freq + phase), cos(uv.x * freq + phase)) * amp;
-        float2 wave_rad = normalize(d + 1e-5) * sin(dist * freq - phase) * amp;
-        float2 wuv = uv + lerp(wave_lin, wave_rad, radial);
-        return image.Sample(wrapSampler, wuv);
+        float2 rad_dir = (dist > 1.0e-5) ? (d / dist) : float2(0.0, 0.0);
+
+        float2 rd = rotate2D(d, -ang);
+        float2 wave_1d = rotate2D(float2(sin(rd.y * freq + phase), 0.0), ang);
+        float2 wave_cross = rotate2D(float2(sin(rd.y * freq + phase), sin(rd.x * freq + phase)) * 0.75, ang);
+        float2 wave_rad = rad_dir * sin(dist * freq - phase);
+
+        float2 waveDir = (mode < 0.5)
+            ? lerp(wave_1d, wave_cross, mode * 2.0)
+            : lerp(wave_cross, wave_rad, (mode - 0.5) * 2.0);
+
+        if (turb > 0.001) {
+            float2 wave2 = rotate2D(float2(cos(rd.x * freq * 2.3 - phase * 2.0), sin(rd.y * freq * 2.3 + phase * 2.0)), ang);
+            waveDir += wave2 * (turb * 0.45);
+        }
+
+        float2 disp = (waveDir * amp) / float2(aspect, 1.0);
+        float2 wuv = uv + disp;
+        float2 wuv_m = 1.0 - abs(frac(wuv * 0.5) * 2.0 - 1.0);
+
+        if (chroma <= 0.001) {
+            return image.Sample(wrapSampler, wuv_m);
+        }
+
+        float2 ca_off = disp * (chroma * 0.75);
+        float2 uv_r = 1.0 - abs(frac((wuv + ca_off) * 0.5) * 2.0 - 1.0);
+        float2 uv_b = 1.0 - abs(frac((wuv - ca_off) * 0.5) * 2.0 - 1.0);
+        float4 col;
+        col.r = image.Sample(wrapSampler, uv_r).r;
+        col.g = image.Sample(wrapSampler, wuv_m).g;
+        col.b = image.Sample(wrapSampler, uv_b).b;
+        col.a = image.Sample(wrapSampler, wuv_m).a;
+        return col;
     }
 
     // 4: Pixelate & Mosaic
@@ -430,22 +464,22 @@ float4 PSMain(VertData v_in) : TARGET
     float4 fx = PS_Eval(eval_in);
     float3 fxCol = fx.rgb;
 
-    // Shared K6 (Hue) / K7 (Sat) for effects using them
-    if (fx_add_glow > 0.001 && fx_add_glow < 0.999) {
+    // Shared K6 (Hue) / K7 (Sat) for effects that still use them (04. Wave Warp uses custom K6/K7)
+    if (effect_id != 3 && fx_add_glow > 0.001 && fx_add_glow < 0.999) {
         float3 hsv = rgb2hsv(fxCol);
         hsv.x = frac(hsv.x + fx_add_glow);
         fxCol = hsv2rgb(hsv);
     }
 
-    if (abs(fx_boost - 0.5) > 0.001) {
+    if (effect_id != 3 && abs(fx_boost - 0.5) > 0.001) {
         float luma = dot(fxCol, float3(0.2126, 0.7152, 0.0722));
         float sat = (fx_boost < 0.5) ? (fx_boost * 2.0) : lerp(1.0, 2.4, (fx_boost - 0.5) * 2.0);
         fxCol = saturate(lerp(float3(luma, luma, luma), fxCol, sat));
     }
 
-    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope [Twist] and 03. RGB Grid [Checker Invert])
+    // Per-effect K8 = Luma Cut (skipped on 01. Kaleidoscope, 03. RGB Grid, 04. Wave Warp)
     float fxAlpha = fx.a;
-    if (effect_id != 0 && effect_id != 2 && fx_mask > 0.001) {
+    if (effect_id != 0 && effect_id != 2 && effect_id != 3 && fx_mask > 0.001) {
         float luma = dot(fxCol, float3(0.299, 0.587, 0.114));
         float maxC = max(fxCol.r, max(fxCol.g, fxCol.b));
         float keyVal = luma * 0.5 + maxC * 0.5;
