@@ -212,3 +212,10 @@
 - **`15. Edge Glow & Neon Kontúr` (`effect_id == 14`, `A variáns`):**
   - **`K1–K5` érintetlenül megtartva:** `Kontúr Fény`, `Vastagság`, `Eredeti Mix`, `Kontúr Szín`, `Wet/Dry`.
   - **`K6 Eredeti Szín` (`0%` = `K4` egyszínű neon ↔ `100%` = élénk forráskép színek), `K7 Neon Bloom` (6-tap körkörös lézeres kontúr-ragyogás), `K8 Zajszűrő` (háttérzaj-küszöbvágás):** A közös `Hue / Sat / Luma Cut` levéve róla.
+
+## [v0.9.0-alpha] - 2026-12-06
+- **`16. Strobe & Shutter` teljes újraírás (`effect_id == 15`, `B variáns`, összes 16 effekt befejezve):**
+  - **Új `beat_total` uniform (`rhythm_filter.hpp`, `rhythm_filter.cpp`):** Folyamatos BPM-szinkronizált ütemszámláló `fmod(beatPos, 1024.0)` az ütemközi hibátlan villanáshoz.
+  - **`K2 Ütem Osztás` (`Kézi (LFO)`, `1/2`, `1/4`, `1/8`, `1/16`, `1/32`):** Külső LFO-vezérelt vagy MIDI/belső BPM órára szinkronizált vágás.
+  - **`K4 Strobe Mód`:** `Blackout` (sötét techno kapu), `Xenon Vaku` (túlvezérelt optikai vaku fényudvarral, nem szürke fátyol), `Negatív` (ritmikus inverzió), `Redőny` (ütemre nyíló-csukódó vízszintes/függőleges mechanikus kamera-zár).
+  - **`K3 Pulzus`, `K6 Vaku Szín` (ütemenként váltakozó neon klub-vaku), `K7 Lecsengés` (digitális vágás ↔ analóg xenon lefutás), `K8 Random Skip` (`B verzió` — ütemre zárt véletlen villanás-kihagyás):** A közös `Hue / Sat / Luma Cut` levéve róla.

@@ -415,6 +415,7 @@ void *filterCreate(obs_data_t *settings, obs_source_t *source)
         ctx->paramBlendImage = gs_effect_get_param_by_name(ctx->effect, "blend_image");
         ctx->paramTime       = gs_effect_get_param_by_name(ctx->effect, "time_sec");
         ctx->paramBeatPhase  = gs_effect_get_param_by_name(ctx->effect, "beat_phase");
+        ctx->paramBeatTotal  = gs_effect_get_param_by_name(ctx->effect, "beat_total");
         ctx->paramAudioBass  = gs_effect_get_param_by_name(ctx->effect, "audio_bass");
         ctx->paramAudioMid   = gs_effect_get_param_by_name(ctx->effect, "audio_mid");
         ctx->paramAudioHigh  = gs_effect_get_param_by_name(ctx->effect, "audio_high");
@@ -713,6 +714,7 @@ gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
                                 const std::array<float, 4> &fades,
                                 const std::array<std::array<float, 8>, 4> &params,
                                 float beatPhase,
+                                float beatTotal,
                                 const struct vec2 &texelSize,
                                 gs_texrender_t *finalTarget)
 {
@@ -769,6 +771,7 @@ gs_texture_t *renderEffectChain(RhythmFilterContext *ctx,
         if (ctx->paramMask) gs_effect_set_float(ctx->paramMask, params[slotIdx][7]);
         if (ctx->paramTime) gs_effect_set_float(ctx->paramTime, ctx->totalTimeSec);
         if (ctx->paramBeatPhase) gs_effect_set_float(ctx->paramBeatPhase, beatPhase);
+        if (ctx->paramBeatTotal) gs_effect_set_float(ctx->paramBeatTotal, beatTotal);
         if (ctx->paramAudioBass) gs_effect_set_float(ctx->paramAudioBass, ctx->audioEngine.getBass());
         if (ctx->paramAudioMid) gs_effect_set_float(ctx->paramAudioMid, ctx->audioEngine.getMid());
         if (ctx->paramAudioHigh) gs_effect_set_float(ctx->paramAudioHigh, ctx->audioEngine.getHigh());
@@ -834,20 +837,22 @@ void filterRender(void *data, gs_effect_t *)
     obs_source_video_render(target);
     gs_texrender_end(ctx->texRenderInput);
 
-    float beatPhase = static_cast<float>(std::fmod(ctx->midiEngine.getBeatPosition(), 1.0));
+    double rawBeats = ctx->midiEngine.getBeatPosition();
+    float beatPhase = static_cast<float>(std::fmod(rawBeats, 1.0));
+    float beatTotal = static_cast<float>(std::fmod(rawBeats, 1024.0));
     struct vec2 texelSize = {1.0f / static_cast<float>(width), 1.0f / static_cast<float>(height)};
 
     if (!ctx->morphActive) {
         renderEffectChain(ctx, ctx->texRenderInput, width, height,
                           ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
-                          beatPhase, texelSize, nullptr);
+                          beatPhase, beatTotal, texelSize, nullptr);
     } else {
         gs_texture_t *oldTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
                                                  ctx->fromEffectIds, ctx->fromFades, ctx->fromEvaluatedParams,
-                                                 beatPhase, texelSize, ctx->texRenderOld);
+                                                 beatPhase, beatTotal, texelSize, ctx->texRenderOld);
         gs_texture_t *newTex = renderEffectChain(ctx, ctx->texRenderInput, width, height,
                                                  ctx->renderSlotEffectIds, ctx->renderSlotFades, ctx->evaluatedParams,
-                                                 beatPhase, texelSize, ctx->texRenderNew);
+                                                 beatPhase, beatTotal, texelSize, ctx->texRenderNew);
 
         if (oldTex && newTex) {
             if (ctx->paramImage) gs_effect_set_texture(ctx->paramImage, oldTex);

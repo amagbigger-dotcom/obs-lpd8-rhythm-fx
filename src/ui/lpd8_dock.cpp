@@ -1087,6 +1087,20 @@ QString Lpd8Dock::formatKnobDisplay(int knobIdx, float normVal) const
             else if (modeIdx > 3) modeIdx = 3;
             return QString::fromUtf8(kHalftoneModes[modeIdx]);
         }
+        if (desc.id == 15 && pName == "Ütem Osztás") {
+            static const char *kStrobeDivs[6] = {"Kézi (LFO)", "1/2", "1/4", "1/8", "1/16", "1/32"};
+            int dIdx = static_cast<int>(normVal * 5.999f);
+            if (dIdx < 0) dIdx = 0;
+            else if (dIdx > 5) dIdx = 5;
+            return QString::fromUtf8(kStrobeDivs[dIdx]);
+        }
+        if (desc.id == 15 && pName == "Strobe Mód") {
+            static const char *kStrobeModes[4] = {"Blackout", "Xenon Vaku", "Negatív", "Redőny"};
+            int mIdx = static_cast<int>(normVal * 3.999f);
+            if (mIdx < 0) mIdx = 0;
+            else if (mIdx > 3) mIdx = 3;
+            return QString::fromUtf8(kStrobeModes[mIdx]);
+        }
         if (pName == "Sat") {
             return QString("%1%").arg(qRound(normVal * 200.0f));
         }

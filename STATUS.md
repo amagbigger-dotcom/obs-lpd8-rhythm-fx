@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.8.5-alpha` (`15. Edge Glow & Neon Kontúr`: `K1–K5` változatlanul megtartva, `K6 Eredeti Szín`, `K7 Neon Bloom` fényudvar, `K8 Zajszűrő` küszöb)
+- **Verzió:** `v0.9.0-alpha` (`16. Strobe & Shutter` teljes újraírás: BPM-szinkronozott `beat_total` `Kézi / 1/2 / 1/4 / 1/8 / 1/16 / 1/32`, `Blackout / Xenon Vaku / Negatív / Redőny`, `K6 Vaku Szín`, `K7 Lecsengés`, `K8 Random Skip` — mind a 16 effekt átdolgozva)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

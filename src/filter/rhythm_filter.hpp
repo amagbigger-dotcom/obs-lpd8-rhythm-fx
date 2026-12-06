@@ -30,6 +30,7 @@ struct RhythmFilterContext {
     gs_eparam_t *paramBlendImage = nullptr;
     gs_eparam_t *paramTime = nullptr;
     gs_eparam_t *paramBeatPhase = nullptr;
+    gs_eparam_t *paramBeatTotal = nullptr;
     gs_eparam_t *paramAudioBass = nullptr;
     gs_eparam_t *paramAudioMid = nullptr;
     gs_eparam_t *paramAudioHigh = nullptr;
