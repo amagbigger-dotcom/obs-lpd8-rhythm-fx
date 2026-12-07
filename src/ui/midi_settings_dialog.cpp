@@ -17,6 +17,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <atomic>
 
 namespace obs_rhythm_fx::ui {
 
