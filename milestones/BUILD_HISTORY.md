@@ -274,3 +274,5 @@
 ## [v0.13.1-alpha] - 2026-12-07
 - **Valódi arányos responsive hardver-chassi (`lpd8_dock.cpp`):**
   - Eltávolítva az üres jobboldali/alsó `addStretch(1)` kitöltés és a fix `ModDial` / `Pad` méretkorlátok; helyette arányos `Expanding` méretpolitikák (`leftCol=1`, `centerCol=6`, `knobGrid=5`) és középre igazított négyzet-arányos `ModDial::paintEvent` skálázás, valamint szabadon nyúló `MIDI:` státuszsáv a felső sorban. Ha nagyobbra van húzva az ablak, az egész vezérlőfelület együtt nő, nincs fölösleges üres sáv.
+- **3 új v0.13 Techno Preset Sablon (`data/presets/`):**
+  - `10_dark_berlin_techno.json` (*Dark Berlin Warehouse Techno*), `11_acid_strobe_peak_techno.json` (*Acid Rave & Strobe Peak-Time*), `12_hypnotic_cam_blend_techno.json` (*Kamera Mix `Screen` + 8/16 ütemes hipnotikus minimal*) — kihasználva a `16. Strobe & Shutter` effektet, a `2/4/8/16` ütemes hosszú LFO felépítéseket, a `Kamera Mix` paramétereket és az `audioFollow` (`70–160` House/Techno) beállításokat.
