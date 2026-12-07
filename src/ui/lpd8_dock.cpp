@@ -1,4 +1,5 @@
 #include "ui/lpd8_dock.hpp"
+#include "ui/midi_settings_dialog.hpp"
 #include "filter/effect_registry.hpp"
 #include "filter/rhythm_filter.hpp"
 
@@ -354,76 +355,51 @@ void Lpd8Dock::setupUi()
     root->setContentsMargins(8, 8, 8, 8);
     root->setSpacing(6);
 
-    // === 1. TOP CONNECTION & SYNC BAR (2 compact rows) ===
-    auto *topRow1 = new QHBoxLayout();
-    topRow1->setSpacing(6);
+    // === 1. STUDIO CONTROL & SYNC BOX ===
+    auto *topStudioBox = new QFrame(this);
+    topStudioBox->setObjectName("topStudioBox");
+    topStudioBox->setStyleSheet(
+        "QFrame#topStudioBox { background-color: #1c1c21; border: 1px solid #3f3f46; border-radius: 6px; }"
+        "QFrame#topStudioBox QLabel { border: none; background: transparent; }"
+    );
+    auto *topBoxLayout = new QVBoxLayout(topStudioBox);
+    topBoxLayout->setContentsMargins(8, 6, 8, 6);
+    topBoxLayout->setSpacing(5);
 
-    topRow1->addWidget(new QLabel("Forrás:", this));
-    m_targetFilterCombo = new QComboBox(this);
-    m_targetFilterCombo->setMinimumWidth(190);
+    // Row A: Routing & Preset
+    auto *topRowA = new QHBoxLayout();
+    topRowA->setSpacing(6);
+
+    auto *srcLbl = new QLabel("Forrás:", topStudioBox);
+    srcLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
+    topRowA->addWidget(srcLbl);
+    m_targetFilterCombo = new QComboBox(topStudioBox);
+    m_targetFilterCombo->setMinimumWidth(185);
     m_targetFilterCombo->setToolTip("Melyik forráson lévő 'OBS LPD8 Rhythm FX' szűrőt vezérli a Dock és a kontroller (● = aktív jelenet)");
     connect(m_targetFilterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onTargetFilterChanged);
-    topRow1->addWidget(m_targetFilterCombo);
+    topRowA->addWidget(m_targetFilterCombo);
 
-    topRow1->addWidget(new QLabel("Controller:", this));
-    m_midiCombo = new QComboBox(this);
-    m_midiCombo->setMinimumWidth(125);
-    connect(m_midiCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onMidiDeviceChanged);
-    topRow1->addWidget(m_midiCombo);
-
-    topRow1->addWidget(new QLabel("Clock:", this));
-    m_clockCombo = new QComboBox(this);
-    m_clockCombo->setMinimumWidth(125);
-    connect(m_clockCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onClockDeviceChanged);
-    topRow1->addWidget(m_clockCombo);
-
-    topRow1->addWidget(new QLabel("Audio:", this));
-    m_audioCombo = new QComboBox(this);
-    m_audioCombo->setMinimumWidth(110);
+    auto *audLbl = new QLabel("Audio:", topStudioBox);
+    audLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
+    topRowA->addWidget(audLbl);
+    m_audioCombo = new QComboBox(topStudioBox);
+    m_audioCombo->setMinimumWidth(145);
+    m_audioCombo->setToolTip("Audio forrás a Beat / Bass / High modulációhoz és az élő BPM követéshez");
     connect(m_audioCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onAudioSourceChanged);
-    topRow1->addWidget(m_audioCombo);
+    topRowA->addWidget(m_audioCombo);
 
-    m_refreshBtn = new QPushButton("↻", this);
+    m_refreshBtn = new QPushButton("↻", topStudioBox);
     m_refreshBtn->setFixedWidth(26);
-    m_refreshBtn->setToolTip("Forrás / MIDI / Audio eszközök frissítése");
+    m_refreshBtn->setToolTip("Forrás / Audio / Kamera / MIDI eszközök frissítése");
     connect(m_refreshBtn, &QPushButton::clicked, this, &Lpd8Dock::onRefreshDevicesClicked);
-    topRow1->addWidget(m_refreshBtn);
-    topRow1->addStretch();
-    root->addLayout(topRow1);
+    topRowA->addWidget(m_refreshBtn);
 
-    auto *topBar = new QHBoxLayout();
-    topBar->setSpacing(6);
+    topRowA->addStretch();
 
-    m_audioMeter = new QProgressBar(this);
-    m_audioMeter->setRange(0, 100);
-    m_audioMeter->setTextVisible(false);
-    m_audioMeter->setFixedSize(48, 10);
-    topBar->addWidget(m_audioMeter);
-
-    m_bpmLabel = new QLabel("120.0 BPM (INT)", this);
-    m_bpmLabel->setFixedWidth(135);
-    m_bpmLabel->setStyleSheet("font-weight: bold; color: #facc15; padding: 0 4px;");
-    topBar->addWidget(m_bpmLabel);
-
-    m_tapBtn = new QPushButton("TAP", this);
-    m_tapBtn->setFixedWidth(40);
-    connect(m_tapBtn, &QPushButton::clicked, this, &Lpd8Dock::onTapTempoClicked);
-    topBar->addWidget(m_tapBtn);
-
-    m_learnBtn = new QPushButton("MIDI LEARN", this);
-    m_learnBtn->setCheckable(true);
-    m_learnBtn->setFixedWidth(88);
-    m_learnBtn->setStyleSheet("QPushButton:checked { background-color: #eab308; color: #000000; border-color: #fde047; }");
-    connect(m_learnBtn, &QPushButton::toggled, this, &Lpd8Dock::onMidiLearnToggled);
-    topBar->addWidget(m_learnBtn);
-
-    m_lastMidiLabel = new QLabel("MIDI: --", this);
-    m_lastMidiLabel->setFixedWidth(155);
-    m_lastMidiLabel->setStyleSheet("color: #a1a1aa; font-size: 10px;");
-    topBar->addWidget(m_lastMidiLabel);
-
-    topBar->addWidget(new QLabel("Morph:", this));
-    m_morphCombo = new QComboBox(this);
+    auto *morphLbl = new QLabel("Morph:", topStudioBox);
+    morphLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
+    topRowA->addWidget(morphLbl);
+    m_morphCombo = new QComboBox(topStudioBox);
     m_morphCombo->setFixedWidth(104);
     m_morphCombo->setToolTip("Átúszás hossza program- és effektváltáskor (1 kör = 16 step = 4 beat)");
     m_morphCombo->addItem("Azonnali (0)", 0);
@@ -434,43 +410,115 @@ void Lpd8Dock::setupUi()
     m_morphCombo->addItem("16 kör", 16);
     m_morphCombo->setCurrentIndex(1);
     connect(m_morphCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onMorphLengthChanged);
-    topBar->addWidget(m_morphCombo);
+    topRowA->addWidget(m_morphCombo);
 
-    m_saveBtn = new QPushButton("MENTÉS", this);
-    m_saveBtn->setFixedWidth(56);
+    m_saveBtn = new QPushButton("MENTÉS", topStudioBox);
+    m_saveBtn->setFixedWidth(60);
     m_saveBtn->setToolTip("Mind a 8 program + modulációk mentése JSON fájlba");
     connect(m_saveBtn, &QPushButton::clicked, this, &Lpd8Dock::onSavePresetClicked);
-    topBar->addWidget(m_saveBtn);
+    topRowA->addWidget(m_saveBtn);
 
-    m_loadBtn = new QPushButton("BETÖLTÉS", this);
-    m_loadBtn->setFixedWidth(64);
+    m_loadBtn = new QPushButton("BETÖLTÉS", topStudioBox);
+    m_loadBtn->setFixedWidth(68);
     m_loadBtn->setToolTip("8 programos JSON preset visszatöltése");
     connect(m_loadBtn, &QPushButton::clicked, this, &Lpd8Dock::onLoadPresetClicked);
-    topBar->addWidget(m_loadBtn);
+    topRowA->addWidget(m_loadBtn);
 
-    topBar->addStretch();
-    root->addLayout(topBar);
+    topBoxLayout->addLayout(topRowA);
 
-    auto *camBar = new QHBoxLayout();
+    // Row B: Tempo / Audio Follow & Live MIDI Status + Settings
+    auto *topRowB = new QHBoxLayout();
+    topRowB->setSpacing(6);
+
+    m_audioMeter = new QProgressBar(topStudioBox);
+    m_audioMeter->setRange(0, 100);
+    m_audioMeter->setTextVisible(false);
+    m_audioMeter->setFixedSize(46, 10);
+    topRowB->addWidget(m_audioMeter);
+
+    m_bpmLabel = new QLabel("120.0 BPM (INT)", topStudioBox);
+    m_bpmLabel->setFixedWidth(142);
+    m_bpmLabel->setStyleSheet("font-weight: bold; color: #facc15; padding: 0 2px;");
+    topRowB->addWidget(m_bpmLabel);
+
+    m_tapBtn = new QPushButton("TAP", topStudioBox);
+    m_tapBtn->setFixedWidth(40);
+    m_tapBtn->setToolTip("Manuális tempó megadás (nagy ugrásnál pl. 125 → 180 BPM-re is segíti a Follow-t)");
+    connect(m_tapBtn, &QPushButton::clicked, this, &Lpd8Dock::onTapTempoClicked);
+    topRowB->addWidget(m_tapBtn);
+
+    m_followBtn = new QPushButton("FOLLOW", topStudioBox);
+    m_followBtn->setCheckable(true);
+    m_followBtn->setFixedWidth(62);
+    m_followBtn->setStyleSheet("QPushButton:checked { background-color: #0891b2; border-color: #22d3ee; color: #ffffff; }");
+    m_followBtn->setToolTip("Élő Audio BPM követő (Ableton Tempo Follower stílus): a választott Audio forrás üteméhez igazítja a tempót és fázist");
+    connect(m_followBtn, &QPushButton::toggled, this, &Lpd8Dock::onAudioFollowToggled);
+    topRowB->addWidget(m_followBtn);
+
+    m_bpmRangeCombo = new QComboBox(topStudioBox);
+    m_bpmRangeCombo->setFixedWidth(118);
+    m_bpmRangeCombo->setToolTip("Audio Follow BPM tartomány (szűkebb sáv véd a dupla/fele tempó ugrásoktól; nagy műfajváltásnál nyomj TAP-ot)");
+    m_bpmRangeCombo->addItem("70–160 (House)", 0);
+    m_bpmRangeCombo->addItem("115–195 (DnB)", 1);
+    m_bpmRangeCombo->addItem("65–195 (Széles)", 2);
+    connect(m_bpmRangeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onBpmRangeChanged);
+    topRowB->addWidget(m_bpmRangeCombo);
+
+    topRowB->addStretch();
+
+    m_midiSettingsBtn = new QPushButton("⚙ MIDI", topStudioBox);
+    m_midiSettingsBtn->setFixedWidth(68);
+    m_midiSettingsBtn->setToolTip("MIDI Beállítások & Kontroller Kiosztás (In/Out/Clock portok, CC/Pad Learn tábla, Profil mentés/betöltés)");
+    connect(m_midiSettingsBtn, &QPushButton::clicked, this, &Lpd8Dock::onMidiSettingsClicked);
+    topRowB->addWidget(m_midiSettingsBtn);
+
+    m_learnBtn = new QPushButton("MIDI LEARN", topStudioBox);
+    m_learnBtn->setCheckable(true);
+    m_learnBtn->setFixedWidth(84);
+    m_learnBtn->setStyleSheet("QPushButton:checked { background-color: #eab308; color: #000000; border-color: #fde047; }");
+    connect(m_learnBtn, &QPushButton::toggled, this, &Lpd8Dock::onMidiLearnToggled);
+    topRowB->addWidget(m_learnBtn);
+
+    m_lastMidiLabel = new QLabel("MIDI: --", topStudioBox);
+    m_lastMidiLabel->setFixedWidth(128);
+    m_lastMidiLabel->setStyleSheet("color: #a1a1aa; font-size: 10px;");
+    topRowB->addWidget(m_lastMidiLabel);
+
+    topBoxLayout->addLayout(topRowB);
+    root->addWidget(topStudioBox);
+
+    // === 1B. CAMERA MIX BOX ===
+    auto *camStudioBox = new QFrame(this);
+    camStudioBox->setObjectName("camStudioBox");
+    camStudioBox->setStyleSheet(
+        "QFrame#camStudioBox { background-color: #1c1c21; border: 1px solid #3f3f46; border-radius: 6px; }"
+        "QFrame#camStudioBox QLabel { border: none; background: transparent; }"
+    );
+    auto *camBar = new QHBoxLayout(camStudioBox);
+    camBar->setContentsMargins(8, 5, 8, 5);
     camBar->setSpacing(6);
 
-    camBar->addWidget(new QLabel("Kamera:", this));
-    m_camCombo = new QComboBox(this);
-    m_camCombo->setMinimumWidth(155);
+    auto *camLbl = new QLabel("Kamera:", camStudioBox);
+    camLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
+    camBar->addWidget(camLbl);
+    m_camCombo = new QComboBox(camStudioBox);
+    m_camCombo->setMinimumWidth(175);
     m_camCombo->setToolTip("OBS videóforrás / kamera kiválasztása a keveréshez");
     connect(m_camCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onCameraSourceChanged);
     camBar->addWidget(m_camCombo);
 
-    m_camEnableBtn = new QPushButton("CAM KI", this);
+    m_camEnableBtn = new QPushButton("CAM KI", camStudioBox);
     m_camEnableBtn->setCheckable(true);
-    m_camEnableBtn->setFixedWidth(70);
+    m_camEnableBtn->setFixedWidth(72);
     m_camEnableBtn->setStyleSheet("QPushButton:checked { background-color: #16a34a; border-color: #4ade80; color: #ffffff; }");
     m_camEnableBtn->setToolTip("Kamera / másodlagos kép keverésének be- és kikapcsolása");
     connect(m_camEnableBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraEnabledToggled);
     camBar->addWidget(m_camEnableBtn);
 
-    camBar->addWidget(new QLabel("Keverés:", this));
-    m_camBlendCombo = new QComboBox(this);
+    auto *blendLbl = new QLabel("Keverés:", camStudioBox);
+    blendLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
+    camBar->addWidget(blendLbl);
+    m_camBlendCombo = new QComboBox(camStudioBox);
     m_camBlendCombo->setFixedWidth(145);
     m_camBlendCombo->addItem("Normál", 0);
     m_camBlendCombo->addItem("Szendvics (Add)", 1);
@@ -486,20 +534,22 @@ void Lpd8Dock::setupUi()
     connect(m_camBlendCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onCameraBlendChanged);
     camBar->addWidget(m_camBlendCombo);
 
-    m_camMixSlider = new QSlider(Qt::Horizontal, this);
+    m_camMixSlider = new QSlider(Qt::Horizontal, camStudioBox);
     m_camMixSlider->setRange(0, 100);
     m_camMixSlider->setValue(50);
-    m_camMixSlider->setFixedWidth(90);
+    m_camMixSlider->setFixedWidth(96);
     m_camMixSlider->setToolTip("Kamera keverési arány (0%..100%)");
     connect(m_camMixSlider, &QSlider::valueChanged, this, &Lpd8Dock::onCameraMixChanged);
     camBar->addWidget(m_camMixSlider);
 
-    m_camMixLabel = new QLabel("50%", this);
+    m_camMixLabel = new QLabel("50%", camStudioBox);
     m_camMixLabel->setFixedWidth(36);
     m_camMixLabel->setStyleSheet("color: #38bdf8; font-weight: bold;");
     camBar->addWidget(m_camMixLabel);
 
-    m_camPreFxBtn = new QPushButton("FX: Csak Forrás", this);
+    camBar->addStretch();
+
+    m_camPreFxBtn = new QPushButton("FX: Csak Forrás", camStudioBox);
     m_camPreFxBtn->setCheckable(true);
     m_camPreFxBtn->setFixedWidth(122);
     m_camPreFxBtn->setStyleSheet("QPushButton:checked { background-color: #d97706; border-color: #fbbf24; color: #000000; }");
@@ -507,8 +557,7 @@ void Lpd8Dock::setupUi()
     connect(m_camPreFxBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraPreFxToggled);
     camBar->addWidget(m_camPreFxBtn);
 
-    camBar->addStretch();
-    root->addLayout(camBar);
+    root->addWidget(camStudioBox);
 
     // === 2. FOCUS BANNER ===
     auto *bannerBar = new QHBoxLayout();
@@ -789,27 +838,7 @@ void Lpd8Dock::populateDeviceCombos()
     m_updatingFromEngine = true;
 
     auto *ctx = filter::getActiveFilterContext();
-    int curMidi = ctx ? ctx->midiEngine.currentDeviceIndex() : -1;
-    int curClock = ctx ? ctx->midiEngine.currentClockDeviceIndex() : midi::MidiEngine::kClockAllPorts;
     QString curAudio = ctx ? QString::fromUtf8(ctx->audioSourceName.c_str()) : "";
-
-    m_midiCombo->clear();
-    m_midiCombo->addItem("-- Nincs --", -1);
-    auto devs = midi::MidiEngine::enumerateInputDevices();
-    for (size_t i = 0; i < devs.size(); ++i) {
-        m_midiCombo->addItem(QString::fromUtf8(devs[i].c_str()), static_cast<int>(i));
-    }
-    int mIdx = m_midiCombo->findData(curMidi);
-    if (mIdx >= 0) m_midiCombo->setCurrentIndex(mIdx);
-
-    m_clockCombo->clear();
-    m_clockCombo->addItem("Bármely port (Auto)", midi::MidiEngine::kClockAllPorts);
-    m_clockCombo->addItem("Csak kontroller", midi::MidiEngine::kClockDisabled);
-    for (size_t i = 0; i < devs.size(); ++i) {
-        m_clockCombo->addItem(QString::fromUtf8(devs[i].c_str()), static_cast<int>(i));
-    }
-    int cIdx = m_clockCombo->findData(curClock);
-    if (cIdx >= 0) m_clockCombo->setCurrentIndex(cIdx);
 
     m_audioCombo->clear();
     m_audioCombo->addItem("-- Kikapcsolva --", "");
@@ -859,6 +888,10 @@ void Lpd8Dock::populateDeviceCombos()
     if (camIdx >= 0) m_camCombo->setCurrentIndex(camIdx);
 
     m_updatingFromEngine = false;
+
+    if (m_midiDialog && m_midiDialog->isVisible()) {
+        m_midiDialog->refreshFromContext();
+    }
 }
 
 void Lpd8Dock::onRefreshDevicesClicked()
@@ -889,19 +922,36 @@ void Lpd8Dock::onTargetFilterChanged(int comboIndex)
     }
 }
 
-void Lpd8Dock::onMidiDeviceChanged(int comboIndex)
+void Lpd8Dock::onMidiSettingsClicked()
 {
-    if (m_updatingFromEngine || comboIndex < 0) return;
-    if (auto *ctx = filter::getActiveFilterContext()) {
-        filter::setFilterMidiDevice(ctx, m_midiCombo->itemData(comboIndex).toInt());
+    if (!m_midiDialog) {
+        m_midiDialog = new MidiSettingsDialog(this);
+        connect(m_midiDialog, &MidiSettingsDialog::mappingChanged, this, [this]() {
+            populateDeviceCombos();
+            updatePadAndKnobVisuals();
+        });
     }
+    m_midiDialog->refreshFromContext();
+    m_midiDialog->show();
+    m_midiDialog->raise();
+    m_midiDialog->activateWindow();
 }
 
-void Lpd8Dock::onClockDeviceChanged(int comboIndex)
+void Lpd8Dock::onAudioFollowToggled(bool checked)
+{
+    if (m_updatingFromEngine) return;
+    if (auto *ctx = filter::getActiveFilterContext()) {
+        filter::setFilterAudioFollow(ctx, checked);
+    }
+    updatePadAndKnobVisuals();
+}
+
+void Lpd8Dock::onBpmRangeChanged(int comboIndex)
 {
     if (m_updatingFromEngine || comboIndex < 0) return;
+    int rangeMode = m_bpmRangeCombo->itemData(comboIndex).toInt();
     if (auto *ctx = filter::getActiveFilterContext()) {
-        filter::setFilterClockDevice(ctx, m_clockCombo->itemData(comboIndex).toInt());
+        filter::setFilterAudioFollowRange(ctx, rangeMode);
     }
 }
 
@@ -1375,11 +1425,20 @@ void Lpd8Dock::onSyncTimer()
     }
 
     bool extClk = ctx->midiEngine.hasExternalClock();
+    bool followOn = !extClk && ctx->midiEngine.isAudioFollowEnabled();
     double bpm = extClk ? ctx->midiEngine.getDetectedBpm() : ctx->midiEngine.getInternalBpm();
-    m_bpmLabel->setText(QString("%1 BPM (%2)").arg(bpm, 0, 'f', 1).arg(extClk ? "MIDI CLK" : "INT"));
-    QString bpmStyle = extClk
-        ? "font-weight: bold; color: #4ade80; padding: 0 4px;"
-        : "font-weight: bold; color: #facc15; padding: 0 4px;";
+    const char *srcTag = extClk ? "MIDI CLK" : (followOn ? "FOLLOW" : "INT");
+    m_bpmLabel->setText(QString("%1 BPM (%2)").arg(bpm, 0, 'f', 1).arg(srcTag));
+    QString bpmStyle;
+    if (extClk) {
+        bpmStyle = "font-weight: bold; color: #4ade80; padding: 0 2px;";
+    } else if (followOn) {
+        bpmStyle = (ctx->midiEngine.getAudioFollowConfidence() >= 0.25f)
+            ? "font-weight: bold; color: #22d3ee; padding: 0 2px;"
+            : "font-weight: bold; color: #94a3b8; padding: 0 2px;";
+    } else {
+        bpmStyle = "font-weight: bold; color: #facc15; padding: 0 2px;";
+    }
     if (m_prevBpmStyle != bpmStyle) {
         m_prevBpmStyle = bpmStyle;
         m_bpmLabel->setStyleSheet(bpmStyle);
@@ -1468,6 +1527,15 @@ void Lpd8Dock::updatePadAndKnobVisuals()
     int morphIdx = m_morphCombo->findData(ctx->lpd8.getTransitionLoops());
     if (morphIdx >= 0 && m_morphCombo->currentIndex() != morphIdx) {
         m_morphCombo->setCurrentIndex(morphIdx);
+    }
+
+    bool followOn = ctx->midiEngine.isAudioFollowEnabled();
+    if (m_followBtn->isChecked() != followOn) {
+        m_followBtn->setChecked(followOn);
+    }
+    int rangeIdx = m_bpmRangeCombo->findData(ctx->midiEngine.getAudioFollowRange());
+    if (rangeIdx >= 0 && m_bpmRangeCombo->currentIndex() != rangeIdx) {
+        m_bpmRangeCombo->setCurrentIndex(rangeIdx);
     }
 
     bool camOn = ctx->camEnabled.load(std::memory_order_acquire);
@@ -1681,6 +1749,8 @@ void Lpd8Dock::onSavePresetClicked()
     root["camBlend"] = ctx->camBlendMode.load(std::memory_order_acquire);
     root["camMix"] = ctx->camMix.load(std::memory_order_acquire);
     root["camPreFx"] = ctx->camPreFx.load(std::memory_order_acquire);
+    root["audioFollow"] = ctx->midiEngine.isAudioFollowEnabled();
+    root["audioBpmRange"] = ctx->midiEngine.getAudioFollowRange();
 
     QJsonArray progArr;
     for (int p = 0; p < midi::Lpd8Controller::kNumPrograms; ++p) {
@@ -1761,6 +1831,8 @@ void Lpd8Dock::onLoadPresetClicked()
     if (root.contains("camBlend")) filter::setFilterCameraBlendMode(ctx, root["camBlend"].toInt(0));
     if (root.contains("camMix")) filter::setFilterCameraMix(ctx, static_cast<float>(root["camMix"].toDouble(0.5)));
     if (root.contains("camPreFx")) filter::setFilterCameraPreFx(ctx, root["camPreFx"].toBool(false));
+    if (root.contains("audioFollow")) filter::setFilterAudioFollow(ctx, root["audioFollow"].toBool(false));
+    if (root.contains("audioBpmRange")) filter::setFilterAudioFollowRange(ctx, root["audioBpmRange"].toInt(0));
 
     QJsonArray progArr = root["programs"].toArray();
     int numP = std::min<int>(static_cast<int>(progArr.size()), midi::Lpd8Controller::kNumPrograms);

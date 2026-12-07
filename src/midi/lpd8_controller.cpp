@@ -151,6 +151,22 @@ void Lpd8Controller::learnProgram(int progIdx, const MidiMessage &msg)
     }
 }
 
+void Lpd8Controller::resetMappingToDefaults()
+{
+    m_mapping.customKnobMap.store(false, std::memory_order_release);
+    for (int i = 0; i < 8; ++i) {
+        m_mapping.padNote[i].store(36 + i, std::memory_order_release);
+        m_mapping.padCc[i].store(12 + i, std::memory_order_release);
+        m_mapping.knobCc[i].store(70 + i, std::memory_order_release);
+    }
+    for (int i = 0; i < kNumPrograms; ++i) {
+        m_mapping.progChangeVal[i].store(i, std::memory_order_release);
+        m_mapping.progTriggerType[i].store(0xC0, std::memory_order_release);
+        m_mapping.progLearned[i].store(false, std::memory_order_release);
+        m_mapping.progChannel[i].store(1 + i, std::memory_order_release);
+    }
+}
+
 void Lpd8Controller::handlePadSync(int padIdx, bool isOn)
 {
     if (padIdx < 0 || padIdx >= 8)

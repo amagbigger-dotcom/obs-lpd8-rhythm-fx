@@ -37,6 +37,8 @@ set(PLUGIN_SOURCES
     src/filter/rhythm_filter.cpp
     src/ui/lpd8_dock.hpp
     src/ui/lpd8_dock.cpp
+    src/ui/midi_settings_dialog.hpp
+    src/ui/midi_settings_dialog.cpp
 )
 
 add_library(${PROJECT_NAME} MODULE ${PLUGIN_SOURCES})

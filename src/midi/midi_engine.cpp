@@ -100,6 +100,33 @@ std::vector<std::string> MidiEngine::enumerateOutputDevices()
     return devices;
 }
 
+std::string MidiEngine::getOutputDeviceName(int deviceIndex)
+{
+    if (deviceIndex < 0)
+        return {};
+    auto devices = enumerateOutputDevices();
+    if (static_cast<size_t>(deviceIndex) < devices.size())
+        return devices[static_cast<size_t>(deviceIndex)];
+    return {};
+}
+
+int MidiEngine::findOutDeviceByName(const std::string &name)
+{
+    if (name.empty())
+        return -1;
+    auto devices = enumerateOutputDevices();
+    std::string target = toLowerCopy(name);
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLowerCopy(devices[i]) == target)
+            return static_cast<int>(i);
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        if (toLowerCopy(devices[i]).find(target) != std::string::npos)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
 int MidiEngine::findLpd8OutDeviceIndex()
 {
     auto devices = enumerateOutputDevices();
@@ -144,20 +171,8 @@ bool MidiEngine::openDevice(int deviceIndex)
                 midiInStart(m_hControllerIn);
                 blog(LOG_INFO, "[obs-lpd8-rhythm-fx] MIDI Input opened: '%s' (idx=%d)", devName.c_str(), deviceIndex);
 
-                // Also open matching LPD8 MIDI Out for bidirectional RGB LED feedback
-                if (isLpd8DeviceName(devName)) {
-                    int outIdx = findLpd8OutDeviceIndex();
-                    if (outIdx >= 0) {
-                        std::lock_guard<std::mutex> lock(m_midiOutMutex);
-                        if (midiOutOpen(&m_hControllerOut, static_cast<UINT>(outIdx), 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
-                            m_outDeviceIndex = outIdx;
-                            m_hasSentLeds = false;
-                        } else {
-                            m_hControllerOut = nullptr;
-                            m_outDeviceIndex = -1;
-                        }
-                    }
-                }
+                // Open matching MIDI Out according to m_requestedOutDevice
+                openOutDevice(m_requestedOutDevice);
             } else {
                 m_hControllerIn = nullptr;
                 blog(LOG_WARNING, "[obs-lpd8-rhythm-fx] Failed to open MIDI Input '%s' (idx=%d, err=%u)",
@@ -195,6 +210,44 @@ void MidiEngine::closeDevice()
     }
 #endif
     m_deviceIndex = -1;
+}
+
+void MidiEngine::openOutDevice(int outDeviceIndex)
+{
+    m_requestedOutDevice = outDeviceIndex;
+#ifdef _WIN32
+    {
+        std::lock_guard<std::mutex> lock(m_midiOutMutex);
+        if (m_hControllerOut != nullptr) {
+            midiOutReset(m_hControllerOut);
+            midiOutClose(m_hControllerOut);
+            m_hControllerOut = nullptr;
+        }
+        m_outDeviceIndex = -1;
+        m_hasSentLeds = false;
+
+        int resolvedIdx = -1;
+        if (outDeviceIndex == kOutAuto) {
+            if (m_deviceIndex >= 0 && isLpd8DeviceName(getInputDeviceName(m_deviceIndex))) {
+                resolvedIdx = findLpd8OutDeviceIndex();
+            }
+        } else if (outDeviceIndex >= 0) {
+            resolvedIdx = outDeviceIndex;
+        }
+
+        if (resolvedIdx >= 0 && resolvedIdx < static_cast<int>(midiOutGetNumDevs())) {
+            if (midiOutOpen(&m_hControllerOut, static_cast<UINT>(resolvedIdx), 0, 0, CALLBACK_NULL) == MMSYSERR_NOERROR) {
+                m_outDeviceIndex = resolvedIdx;
+                m_hasSentLeds = false;
+            } else {
+                m_hControllerOut = nullptr;
+                m_outDeviceIndex = -1;
+            }
+        }
+    }
+#else
+    (void)outDeviceIndex;
+#endif
 }
 
 void MidiEngine::sendPadLeds(const std::array<PadRgb, 8> &leds, bool force)
@@ -344,10 +397,18 @@ void MidiEngine::tapTempo()
         if (dt > 0.2 && dt < 2.0) {
             double bpm = 60.0 / dt;
             setInternalBpm(bpm);
+            m_audioFollowBpm.store(std::clamp(bpm, 30.0, 300.0), std::memory_order_release);
         }
     }
     m_lastTapQpc = now.QuadPart;
 #endif
+}
+
+void MidiEngine::updateAudioFollowEstimate(double targetBpm, float confidence, double targetPhase)
+{
+    m_audioFollowBpm.store(std::clamp(targetBpm, 30.0, 300.0), std::memory_order_release);
+    m_audioFollowConf.store(std::clamp(confidence, 0.0f, 1.0f), std::memory_order_release);
+    m_audioFollowPhase.store(targetPhase - std::floor(targetPhase), std::memory_order_release);
 }
 
 void MidiEngine::updateFallbackClock(double deltaSeconds)
@@ -367,9 +428,33 @@ void MidiEngine::updateFallbackClock(double deltaSeconds)
 #endif
     if (!m_hasExternalClock.load(std::memory_order_acquire)) {
         double bpm = m_internalBpm.load(std::memory_order_acquire);
-        double beatsPerSec = bpm / 60.0;
         double cur = m_internalBeatAccum.load(std::memory_order_relaxed);
-        m_internalBeatAccum.store(cur + deltaSeconds * beatsPerSec, std::memory_order_release);
+        double phaseCorrection = 0.0;
+
+        if (m_audioFollowEnabled.load(std::memory_order_acquire)) {
+            float conf = m_audioFollowConf.load(std::memory_order_acquire);
+            if (conf > 0.28f) {
+                double targetBpm = m_audioFollowBpm.load(std::memory_order_acquire);
+                double diff = targetBpm - bpm;
+                double slewRate = (std::abs(diff) > 15.0 && conf > 0.42f) ? 3.5 : 1.4;
+                double alpha = std::clamp(deltaSeconds * slewRate, 0.0, 1.0);
+                bpm = std::clamp(bpm + diff * alpha, 30.0, 300.0);
+                m_internalBpm.store(bpm, std::memory_order_release);
+
+                // Soft PLL beat phase alignment toward audio downbeat (always monotonic forward!)
+                double curPhase = cur - std::floor(cur);
+                double targetPhase = m_audioFollowPhase.load(std::memory_order_acquire);
+                double err = targetPhase - curPhase;
+                if (err > 0.5) err -= 1.0;
+                if (err < -0.5) err += 1.0;
+                phaseCorrection = err * std::clamp(deltaSeconds * 1.8 * static_cast<double>(conf), 0.0, 0.20);
+            }
+        }
+
+        double beatsPerSec = bpm / 60.0;
+        double baseDelta = deltaSeconds * beatsPerSec;
+        double safeDelta = std::max(baseDelta * 0.5, baseDelta + phaseCorrection);
+        m_internalBeatAccum.store(cur + safeDelta, std::memory_order_release);
     }
 }
 

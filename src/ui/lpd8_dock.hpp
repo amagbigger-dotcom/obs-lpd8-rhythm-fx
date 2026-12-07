@@ -14,6 +14,8 @@ class QTimer;
 
 namespace obs_rhythm_fx::ui {
 
+class MidiSettingsDialog;
+
 class ModDial : public QWidget {
     Q_OBJECT
 
@@ -83,8 +85,9 @@ private slots:
     void onAutoChannelToggled(bool checked);
     void onPadSyncToggled(bool checked);
     void onTargetFilterChanged(int comboIndex);
-    void onMidiDeviceChanged(int comboIndex);
-    void onClockDeviceChanged(int comboIndex);
+    void onMidiSettingsClicked();
+    void onAudioFollowToggled(bool checked);
+    void onBpmRangeChanged(int comboIndex);
     void onAudioSourceChanged(int comboIndex);
     void onCameraSourceChanged(int comboIndex);
     void onCameraEnabledToggled(bool checked);
@@ -106,10 +109,8 @@ private:
     void updatePadAndKnobVisuals();
     QString formatKnobDisplay(int knobIdx, float normVal) const;
 
-    // Top MIDI / Clock / Audio bar
+    // Top Studio Control & Sync Bar + Camera Mix Bar
     QComboBox *m_targetFilterCombo = nullptr;
-    QComboBox *m_midiCombo = nullptr;
-    QComboBox *m_clockCombo = nullptr;
     QComboBox *m_audioCombo = nullptr;
     QComboBox *m_camCombo = nullptr;
     QPushButton *m_camEnableBtn = nullptr;
@@ -119,6 +120,9 @@ private:
     QPushButton *m_camPreFxBtn = nullptr;
     QPushButton *m_refreshBtn = nullptr;
     QPushButton *m_tapBtn = nullptr;
+    QPushButton *m_followBtn = nullptr;
+    QComboBox *m_bpmRangeCombo = nullptr;
+    QPushButton *m_midiSettingsBtn = nullptr;
     QPushButton *m_learnBtn = nullptr;
     QComboBox *m_morphCombo = nullptr;
     QPushButton *m_saveBtn = nullptr;
@@ -126,6 +130,7 @@ private:
     QLabel *m_bpmLabel = nullptr;
     QLabel *m_lastMidiLabel = nullptr;
     QProgressBar *m_audioMeter = nullptr;
+    MidiSettingsDialog *m_midiDialog = nullptr;
 
     // Left panel: PROG 1..8 (2x4), OVERVIEW, AUTO CH, PAD SYNC
     std::array<QPushButton *, 8> m_progBtns{};

@@ -293,9 +293,13 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
 {
     obs_data_set_int(settings, "midi_device", ctx->midiEngine.currentDeviceIndex());
     obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
+    obs_data_set_int(settings, "midi_out_device", ctx->midiEngine.requestedOutDeviceIndex());
+    obs_data_set_string(settings, "midi_out_device_name", ctx->midiOutDeviceName.c_str());
     obs_data_set_int(settings, "clock_device", ctx->midiEngine.currentClockDeviceIndex());
     obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
     obs_data_set_double(settings, "internal_bpm", ctx->midiEngine.getInternalBpm());
+    obs_data_set_bool(settings, "audio_follow", ctx->midiEngine.isAudioFollowEnabled());
+    obs_data_set_int(settings, "audio_bpm_range", ctx->midiEngine.getAudioFollowRange());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
     obs_data_set_int(settings, "settings_version", 9);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
@@ -548,8 +552,31 @@ void filterUpdate(void *data, obs_data_t *settings)
             ctx->midiDeviceName = "__none__";
         ctx->clockDeviceName = clockIndexToName(clockDev);
 
+        int outDev = midi::MidiEngine::kOutAuto;
+        if (obs_data_has_user_value(settings, "midi_out_device")) {
+            outDev = static_cast<int>(obs_data_get_int(settings, "midi_out_device"));
+        }
+        const char *savedOutName = obs_data_get_string(settings, "midi_out_device_name");
+        if (savedOutName && savedOutName[0] != '\0') {
+            std::string oName(savedOutName);
+            if (oName == "__auto__") {
+                outDev = midi::MidiEngine::kOutAuto;
+            } else if (oName == "__disabled__") {
+                outDev = midi::MidiEngine::kOutDisabled;
+            } else {
+                int byName = midi::MidiEngine::findOutDeviceByName(oName);
+                if (byName >= 0) outDev = byName;
+            }
+        }
+        ctx->midiOutDeviceName = (outDev == midi::MidiEngine::kOutAuto) ? "__auto__"
+            : (outDev == midi::MidiEngine::kOutDisabled) ? "__disabled__"
+            : midi::MidiEngine::getOutputDeviceName(outDev);
+        ctx->midiEngine.openOutDevice(outDev);
+
         obs_data_set_int(settings, "midi_device", midiDev);
         obs_data_set_string(settings, "midi_device_name", ctx->midiDeviceName.c_str());
+        obs_data_set_int(settings, "midi_out_device", outDev);
+        obs_data_set_string(settings, "midi_out_device_name", ctx->midiOutDeviceName.c_str());
         obs_data_set_int(settings, "clock_device", clockDev);
         obs_data_set_string(settings, "clock_device_name", ctx->clockDeviceName.c_str());
     } else {
@@ -571,6 +598,12 @@ void filterUpdate(void *data, obs_data_t *settings)
     }
 
     ctx->midiEngine.setInternalBpm(obs_data_get_double(settings, "internal_bpm"));
+    if (obs_data_has_user_value(settings, "audio_follow")) {
+        ctx->midiEngine.setAudioFollowEnabled(obs_data_get_bool(settings, "audio_follow"));
+    }
+    if (obs_data_has_user_value(settings, "audio_bpm_range")) {
+        ctx->midiEngine.setAudioFollowRange(static_cast<int>(obs_data_get_int(settings, "audio_bpm_range")));
+    }
     ctx->audioEngine.setSensitivity(static_cast<float>(obs_data_get_double(settings, "audio_sensitivity")));
 
     const char *audioSrc = obs_data_get_string(settings, "audio_source");
@@ -851,8 +884,23 @@ void filterTick(void *data, float seconds)
     ctx->totalTimeSec += seconds;
 
     ctx->lpd8.updateHoldTimers();
-    ctx->midiEngine.updateFallbackClock(seconds);
     ctx->audioEngine.updateTick(seconds);
+
+    if (ctx->midiEngine.isAudioFollowEnabled() && !ctx->midiEngine.hasExternalClock()) {
+        ctx->tempoFollowAccumSec += seconds;
+        if (ctx->tempoFollowAccumSec >= 0.10f) {
+            ctx->tempoFollowAccumSec = 0.0f;
+            double fBpm = ctx->midiEngine.getInternalBpm();
+            float fConf = 0.0f;
+            double fPhase = 0.0;
+            ctx->audioEngine.evaluateTempoFollower(
+                ctx->midiEngine.getAudioFollowRange(),
+                ctx->midiEngine.getInternalBpm(),
+                &fBpm, &fConf, &fPhase);
+            ctx->midiEngine.updateAudioFollowEstimate(fBpm, fConf, fPhase);
+        }
+    }
+    ctx->midiEngine.updateFallbackClock(seconds);
 
     int curProg = ctx->lpd8.getActiveProgram();
 
@@ -1350,9 +1398,13 @@ void filterDefaults(obs_data_t *settings)
 {
     obs_data_set_default_int(settings, "midi_device", -1);
     obs_data_set_default_string(settings, "midi_device_name", "");
+    obs_data_set_default_int(settings, "midi_out_device", midi::MidiEngine::kOutAuto);
+    obs_data_set_default_string(settings, "midi_out_device_name", "__auto__");
     obs_data_set_default_int(settings, "clock_device", midi::MidiEngine::kClockAllPorts);
     obs_data_set_default_string(settings, "clock_device_name", "__all__");
     obs_data_set_default_double(settings, "internal_bpm", 120.0);
+    obs_data_set_default_bool(settings, "audio_follow", false);
+    obs_data_set_default_int(settings, "audio_bpm_range", 0);
     obs_data_set_default_int(settings, "active_program", 0);
     obs_data_set_default_int(settings, "settings_version", 9);
     obs_data_set_default_bool(settings, "auto_ch_switch", true);
@@ -1363,11 +1415,11 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_double(settings, "global_audio_high", 0.0);
     obs_data_set_default_int(settings, "transition_loops", 1);
     obs_data_set_default_double(settings, "audio_sensitivity", 1.5);
-    obs_data_set_string(settings, "cam_source", "");
-    obs_data_set_bool(settings, "cam_enabled", false);
-    obs_data_set_int(settings, "cam_blend", 0);
-    obs_data_set_double(settings, "cam_mix", 0.50);
-    obs_data_set_bool(settings, "cam_prefx", false);
+    obs_data_set_default_string(settings, "cam_source", "");
+    obs_data_set_default_bool(settings, "cam_enabled", false);
+    obs_data_set_default_int(settings, "cam_blend", 0);
+    obs_data_set_default_double(settings, "cam_mix", 0.50);
+    obs_data_set_default_bool(settings, "cam_prefx", false);
 }
 
 } // namespace
@@ -1459,6 +1511,24 @@ void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex)
     }
 }
 
+void setFilterMidiOutDevice(RhythmFilterContext *ctx, int outDeviceIndex)
+{
+    if (!ctx)
+        return;
+    ctx->midiOutDeviceName = (outDeviceIndex == midi::MidiEngine::kOutAuto) ? "__auto__"
+        : (outDeviceIndex == midi::MidiEngine::kOutDisabled) ? "__disabled__"
+        : midi::MidiEngine::getOutputDeviceName(outDeviceIndex);
+    ctx->midiEngine.openOutDevice(outDeviceIndex);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_int(settings, "midi_out_device", outDeviceIndex);
+            obs_data_set_string(settings, "midi_out_device_name", ctx->midiOutDeviceName.c_str());
+            obs_data_release(settings);
+        }
+    }
+}
+
 void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex)
 {
     if (!ctx)
@@ -1486,6 +1556,45 @@ void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName)
             obs_data_set_string(settings, "audio_source", sourceName ? sourceName : "");
             obs_data_release(settings);
         }
+    }
+}
+
+void setFilterAudioFollow(RhythmFilterContext *ctx, bool enabled)
+{
+    if (!ctx)
+        return;
+    ctx->midiEngine.setAudioFollowEnabled(enabled);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_bool(settings, "audio_follow", enabled);
+            obs_data_release(settings);
+        }
+    }
+}
+
+void setFilterAudioFollowRange(RhythmFilterContext *ctx, int rangeMode)
+{
+    if (!ctx)
+        return;
+    ctx->midiEngine.setAudioFollowRange(rangeMode);
+    if (ctx->source) {
+        obs_data_t *settings = obs_source_get_settings(ctx->source);
+        if (settings) {
+            obs_data_set_int(settings, "audio_bpm_range", std::clamp(rangeMode, 0, 2));
+            obs_data_release(settings);
+        }
+    }
+}
+
+void saveFilterSettings(RhythmFilterContext *ctx)
+{
+    if (!ctx || !ctx->source)
+        return;
+    obs_data_t *settings = obs_source_get_settings(ctx->source);
+    if (settings) {
+        saveProgramToSettings(ctx, settings);
+        obs_data_release(settings);
     }
 }
 

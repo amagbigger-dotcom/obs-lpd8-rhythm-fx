@@ -124,6 +124,7 @@ public:
     void learnPad(int padIdx, const MidiMessage &msg);
     void learnKnob(int knobIdx, const MidiMessage &msg);
     void learnProgram(int progIdx, const MidiMessage &msg);
+    void resetMappingToDefaults();
     MidiMapping &mapping() { return m_mapping; }
     const MidiMapping &mapping() const { return m_mapping; }
 

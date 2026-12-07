@@ -67,10 +67,12 @@ struct RhythmFilterContext {
     std::atomic<float> camMix{0.50f};
     std::atomic<bool> camPreFx{false};
     std::string midiDeviceName;
+    std::string midiOutDeviceName;
     std::string clockDeviceName;
     bool initializedFromSettings = false;
 
     float totalTimeSec = 0.0f;
+    float tempoFollowAccumSec = 0.0f;
     // Computed final parameters for the 4 active slots [slot][0..7]
     std::array<std::array<float, 8>, 4> evaluatedParams{};
     std::array<float, 4> renderSlotFades{1.0f, 0.0f, 0.0f, 0.0f};
@@ -113,8 +115,12 @@ void setActiveFilterContext(RhythmFilterContext *ctx, bool pinnedByUser = true);
 
 // Thread-safe helpers called from UI Dock
 void setFilterMidiDevice(RhythmFilterContext *ctx, int deviceIndex);
+void setFilterMidiOutDevice(RhythmFilterContext *ctx, int outDeviceIndex);
 void setFilterClockDevice(RhythmFilterContext *ctx, int clockDeviceIndex);
 void setFilterAudioSource(RhythmFilterContext *ctx, const char *sourceName);
+void setFilterAudioFollow(RhythmFilterContext *ctx, bool enabled);
+void setFilterAudioFollowRange(RhythmFilterContext *ctx, int rangeMode);
+void saveFilterSettings(RhythmFilterContext *ctx);
 void setFilterCameraSource(RhythmFilterContext *ctx, const char *sourceName);
 void setFilterCameraEnabled(RhythmFilterContext *ctx, bool enabled);
 void setFilterCameraBlendMode(RhythmFilterContext *ctx, int mode);

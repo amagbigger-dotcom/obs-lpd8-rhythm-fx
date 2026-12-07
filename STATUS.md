@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.10.2-alpha` (`Kamera:` lista: felül a detektált `[OBS CAM]` és Windows `[CAM]` hardver kamerák, alatta megmarad az összes többi OBS videóforrás is)
+- **Verzió:** `v0.11.0-alpha` (Élő Audio BPM Follower `FOLLOW` + sebesség-tartomány választó, dedikált `MIDI Beállítások & Kiosztás` ablak kontroller profil mentés/betöltéssel, letisztult studio felső vezérlősáv)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

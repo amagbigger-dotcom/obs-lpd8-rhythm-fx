@@ -37,6 +37,9 @@ public:
     // clockDeviceIndex: -2 = Listen on ALL available MIDI input ports, -1 = Controller port only, >= 0 = Specific port
     static constexpr int kClockAllPorts = -2;
     static constexpr int kClockDisabled = -1;
+    // outDeviceIndex: -2 = Auto LPD8 Out, -1 = Disabled, >= 0 = Specific output port
+    static constexpr int kOutAuto = -2;
+    static constexpr int kOutDisabled = -1;
 
     MidiEngine();
     ~MidiEngine();
@@ -48,12 +51,16 @@ public:
     static bool isLpd8DeviceName(const std::string &name);
     static std::vector<std::string> enumerateOutputDevices();
     static int findLpd8OutDeviceIndex();
+    static int findOutDeviceByName(const std::string &name);
+    static std::string getOutputDeviceName(int deviceIndex);
 
     bool openDevice(int deviceIndex);
     void closeDevice();
     bool isOpen() const { return m_isOpen.load(std::memory_order_acquire); }
     int currentDeviceIndex() const { return m_deviceIndex; }
     bool hasOutputOpen() const { return m_outDeviceIndex >= 0; }
+    void openOutDevice(int outDeviceIndex);
+    int requestedOutDeviceIndex() const { return m_requestedOutDevice; }
 
     // Bidirectional Akai LPD8 mk2 RGB pad LED update (call from UI/non-RT thread)
     void sendPadLeds(const std::array<PadRgb, 8> &leds, bool force = false);
@@ -75,11 +82,18 @@ public:
     uint64_t getClockTickCount() const { return m_clockTicks.load(std::memory_order_acquire); }
     double getBeatPosition() const;
 
-    // Fallback BPM when no external MIDI clock is present
+    // Fallback BPM & Live Audio BPM Follower when no external MIDI clock is present
     void setInternalBpm(double bpm);
     double getInternalBpm() const { return m_internalBpm.load(std::memory_order_acquire); }
     void tapTempo();
     void updateFallbackClock(double deltaSeconds);
+
+    void setAudioFollowEnabled(bool enabled) { m_audioFollowEnabled.store(enabled, std::memory_order_release); }
+    bool isAudioFollowEnabled() const { return m_audioFollowEnabled.load(std::memory_order_acquire); }
+    void setAudioFollowRange(int rangeMode) { m_audioFollowRange.store(std::clamp(rangeMode, 0, 2), std::memory_order_release); }
+    int getAudioFollowRange() const { return m_audioFollowRange.load(std::memory_order_acquire); }
+    float getAudioFollowConfidence() const { return m_audioFollowConf.load(std::memory_order_acquire); }
+    void updateAudioFollowEstimate(double targetBpm, float confidence, double targetPhase);
 
 private:
     struct PortContext {
@@ -112,6 +126,7 @@ private:
 
     int m_deviceIndex = -1;
     int m_outDeviceIndex = -1;
+    int m_requestedOutDevice = kOutAuto;
     int m_clockDeviceIndex = kClockAllPorts;
     std::atomic<int> m_activeClockSourceIndex{-1};
 
@@ -126,6 +141,12 @@ private:
     std::atomic<double> m_internalBpm{120.0};
     std::atomic<uint64_t> m_clockTicks{0};
     std::atomic<double> m_internalBeatAccum{0.0};
+
+    std::atomic<bool> m_audioFollowEnabled{false};
+    std::atomic<int> m_audioFollowRange{0}; // 0=70..160, 1=115..195, 2=65..195
+    std::atomic<double> m_audioFollowBpm{120.0};
+    std::atomic<float> m_audioFollowConf{0.0f};
+    std::atomic<double> m_audioFollowPhase{0.0};
 
     std::atomic<uint32_t> m_lastRawMsg{0};
     std::atomic<int> m_lastMsgSource{-1};

@@ -236,3 +236,14 @@
 
 ## [v0.10.2-alpha] - 2026-12-06
 - **`Kamera:` forráslista kiegészítés (`lpd8_dock.cpp`):** A detektált `[OBS CAM]` és közvetlen Windows `[CAM]` hardver-kamerák maradnak elöl, és alattuk minden más OBS videóforrás (*Kép, Képvetítő, Spout, NDI, Jelenet*) is újra kiválasztható maradt.
+
+## [v0.11.0-alpha] - 2026-12-07
+- **Élő Audio BPM Follower (`FOLLOW`) — Ableton Tempo Follower jellegű élőzene-követés (`audio_reactive.*`, `midi_engine.*`, `rhythm_filter.*`):**
+  - Lock-free 100 Hz-es multi-band log-compressed onset flux + kick/bass envelope ring buffer (`kFluxSize = 512`) az audio szálon allokáció és mutex nélkül.
+  - 3-beat comb autokorreláció parabolikus csúcsinterpolációval + 32-bines ütemfázis-detektor és monoton PLL lágy fáziskorrekció (`updateFallbackClock`), ami megtartja az effektek fázisát hirtelen visszaugrás nélkül.
+  - 3 sebesség-tartomány (`70–160 House`, `115–195 DnB`, `65–195 Wide`) az oktáv-tévesztések kivédésére, valamint azonnali `TAP` seed integráció nagy tempóugrásoknál (pl. 125 → 180 BPM).
+- **Dedikált MIDI Beállítások & Kontroller Kiosztás Dialógus (`src/ui/midi_settings_dialog.hpp/.cpp`):**
+  - Külön ablakba költöztetett `Controller (MIDI In)`, `LED Output (MIDI Out)` és `MIDI Clock Port` választók, valamint `AUTO CH`, `PAD SYNC`, `CC FOCUS` és `Custom Knob CC` opciók.
+  - Élő MIDI Monitor + 3 füles szerkeszthető táblázat (`K1–K8 Potik`, `PAD 1–8`, `PROG 1–8`) soronkénti `LEARN` gombokkal, plusz egyedi `.json` kontroller profil mentés / betöltés / gyári Akai LPD8 mk2 visszaállítás.
+- **Rendezett felső Studio Vezérlősáv (`lpd8_dock.hpp/.cpp`):**
+  - Két átlátható, keretezett studio szekció (`topStudioBox`: Forrás/Audio/Morph/Preset + BPM/TAP/`FOLLOW`/Range/`⚙ MIDI`/`MIDI LEARN`/élő MIDI státusz; és `camStudioBox`: Kamera Mix vezérlők).
