@@ -55,6 +55,8 @@ struct RhythmFilterContext {
 
     obs_source_t *audioTapSource = nullptr;
     std::string audioSourceName;
+    std::atomic<uint32_t> audioSampleRate{48000};
+    std::atomic<uint32_t> audioChannels{2};
     mutable std::mutex camMutex;
     obs_source_t *camTapSource = nullptr;
     bool camShowingInc = false;

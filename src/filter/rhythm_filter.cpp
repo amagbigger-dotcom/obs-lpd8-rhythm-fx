@@ -59,8 +59,11 @@ void audioCaptureCallback(void *param, obs_source_t *, const struct audio_data *
     if (!ctx || muted || !audioData || !audioData->data[0] || audioData->frames == 0)
         return;
 
+    uint32_t sr = ctx->audioSampleRate.load(std::memory_order_relaxed);
+    uint32_t chans = ctx->audioChannels.load(std::memory_order_relaxed);
     const float *ch0 = reinterpret_cast<const float *>(audioData->data[0]);
-    ctx->audioEngine.processAudioBuffer(ch0, audioData->frames, 48000);
+    const float *ch1 = (chans >= 2 && audioData->data[1]) ? reinterpret_cast<const float *>(audioData->data[1]) : nullptr;
+    ctx->audioEngine.processAudioBuffer(ch0, ch1, audioData->frames, sr > 0 ? sr : 48000u);
 }
 
 void attachAudioSource(RhythmFilterContext *ctx, const char *sourceName)
@@ -606,6 +609,12 @@ void filterUpdate(void *data, obs_data_t *settings)
     }
     ctx->audioEngine.setSensitivity(static_cast<float>(obs_data_get_double(settings, "audio_sensitivity")));
 
+    struct obs_audio_info aoi{};
+    if (obs_get_audio_info(&aoi) && aoi.samples_per_sec > 0) {
+        ctx->audioSampleRate.store(aoi.samples_per_sec, std::memory_order_relaxed);
+        ctx->audioChannels.store((aoi.speakers == SPEAKERS_MONO) ? 1u : 2u, std::memory_order_relaxed);
+    }
+
     const char *audioSrc = obs_data_get_string(settings, "audio_source");
     if (ctx->audioSourceName != (audioSrc ? audioSrc : "")) {
         attachAudioSource(ctx, audioSrc);
@@ -886,9 +895,14 @@ void filterTick(void *data, float seconds)
     ctx->lpd8.updateHoldTimers();
     ctx->audioEngine.updateTick(seconds);
 
+    double tapBpm = 0.0;
+    if (ctx->midiEngine.consumeTapSeed(&tapBpm)) {
+        ctx->audioEngine.resetTempoFollowerSeed(tapBpm);
+    }
+
     if (ctx->midiEngine.isAudioFollowEnabled() && !ctx->midiEngine.hasExternalClock()) {
         ctx->tempoFollowAccumSec += seconds;
-        if (ctx->tempoFollowAccumSec >= 0.10f) {
+        if (ctx->tempoFollowAccumSec >= 0.125f) {
             ctx->tempoFollowAccumSec = 0.0f;
             double fBpm = ctx->midiEngine.getInternalBpm();
             float fConf = 0.0f;

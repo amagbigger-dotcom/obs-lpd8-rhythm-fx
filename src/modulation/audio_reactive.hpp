@@ -28,12 +28,15 @@ public:
     AudioReactiveEngine();
 
     // Called on OBS audio thread (must remain lock-free & allocation-free)
-    void processAudioBuffer(const float *samples, size_t frames, uint32_t sampleRate);
+    void processAudioBuffer(const float *ch0, const float *ch1, size_t frames, uint32_t sampleRate);
 
     // Called on video_tick to decay beat pulse and apply sensitivity
     void updateTick(double deltaSeconds);
 
-    // Evaluates multi-band onset autocorrelation BPM & beat phase from lock-free flux ring
+    // Resets & seeds the tempo histogram immediately when user taps BPM or changes BPM range
+    void resetTempoFollowerSeed(double seedBpm);
+
+    // BTrack-style unbiased ACF + Harmonic Comb + Rayleigh prior + Leaky Tempo Histogram
     // rangeMode: 0 = Normal (70..160), 1 = DnB/Fast (115..195), 2 = Wide (65..195)
     void evaluateTempoFollower(int rangeMode, double currentBpmHint,
                                double *outBpm, float *outConfidence, double *outTargetPhase);
@@ -47,7 +50,10 @@ public:
     float getBeatPulse() const { return m_beatPulse.load(std::memory_order_acquire); }
 
 private:
-    static constexpr uint32_t kFluxSize = 512; // ~5.12s at 100 Hz onset frames
+    static constexpr uint32_t kFluxSize = 2048; // ~10.24s at 200 Hz onset frames
+    static constexpr uint32_t kEvalWindow = 1600; // 8.0s autocorrelation window
+    static constexpr uint32_t kMaxLag = 760;      // Covers 4x harmonics down to 65 BPM
+    static constexpr int kNumHistBins = 261;      // 65.0 .. 195.0 BPM in 0.5 BPM steps
 
     std::atomic<float> m_sensitivity{1.5f};
     std::atomic<float> m_bassRaw{0.0f};
@@ -60,25 +66,40 @@ private:
     std::atomic<float> m_highOut{0.0f};
     std::atomic<float> m_beatPulse{0.0f};
 
-    // Lock-free SPSC onset flux ring (100 Hz hop = 10ms per sample)
+    // Lock-free SPSC onset flux ring (200 Hz hop = 5ms per frame)
     std::array<float, kFluxSize> m_fluxRing{};
     std::array<float, kFluxSize> m_bassRing{};
     std::atomic<uint32_t> m_fluxWriteIdx{0};
+    std::atomic<double> m_fluxRateHz{200.0};
 
-    // Simple 1-pole state variables for Bass (<180Hz) and High (>2.5kHz) split
-    float m_lpState = 0.0f;
-    float m_hpPrevIn = 0.0f;
-    float m_hpState = 0.0f;
+    // 4-band IIR splits on audio thread (<120Hz Kick, 120..1200Hz, 1200..5kHz, >5kHz)
+    float m_lpSub = 0.0f;
+    float m_lpMid = 0.0f;
+    float m_hpAirPrevIn = 0.0f;
+    float m_hpAir = 0.0f;
     float m_bassAvg = 0.01f;
 
-    // 10ms hop accumulators on audio thread
-    double m_accBassSq = 0.0;
-    double m_accMidSq = 0.0;
-    double m_accHighSq = 0.0;
+    // 5ms hop accumulators on audio thread
+    double m_accSubSq = 0.0;
+    double m_accLowMidSq = 0.0;
+    double m_accHighMidSq = 0.0;
+    double m_accAirSq = 0.0;
     uint32_t m_accSamples = 0;
-    float m_prevLogBass = 0.0f;
-    float m_prevLogMid = 0.0f;
-    float m_prevLogHigh = 0.0f;
+    float m_prevLogSub = 0.0f;
+    float m_prevLogLowMid = 0.0f;
+    float m_prevLogHighMid = 0.0f;
+    float m_prevLogAir = 0.0f;
+
+    // Leaky Tempo Histogram & Hysteresis state (video_tick thread only)
+    std::array<float, kEvalWindow> m_workOdf{};
+    std::array<float, kEvalWindow> m_workBass{};
+    std::array<float, kMaxLag + 1> m_workAcf{};
+    std::array<float, kNumHistBins> m_tempoHist{};
+    std::array<float, kNumHistBins> m_sortedHist{};
+    double m_histLockedBpm = 0.0;
+    int m_lastRangeMode = -1;
+    double m_jumpCandBpm = 0.0;
+    int m_jumpCandCount = 0;
 };
 
 } // namespace obs_rhythm_fx::mod

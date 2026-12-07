@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.11.0-alpha` (Élő Audio BPM Follower `FOLLOW` + sebesség-tartomány választó, dedikált `MIDI Beállítások & Kiosztás` ablak kontroller profil mentés/betöltéssel, letisztult studio felső vezérlősáv)
+- **Verzió:** `v0.12.0-alpha` (BTrack-alapú sztereó 4-sávos Tempo Histogram BPM Follower hiszterézis-zárással + `HOLD`/Break védelem, kompakt 3x22px-es felső studio sáv üres hézagok nélkül)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

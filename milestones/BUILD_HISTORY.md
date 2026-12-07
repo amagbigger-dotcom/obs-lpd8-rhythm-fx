@@ -247,3 +247,12 @@
   - Élő MIDI Monitor + 3 füles szerkeszthető táblázat (`K1–K8 Potik`, `PAD 1–8`, `PROG 1–8`) soronkénti `LEARN` gombokkal, plusz egyedi `.json` kontroller profil mentés / betöltés / gyári Akai LPD8 mk2 visszaállítás.
 - **Rendezett felső Studio Vezérlősáv (`lpd8_dock.hpp/.cpp`):**
   - Két átlátható, keretezett studio szekció (`topStudioBox`: Forrás/Audio/Morph/Preset + BPM/TAP/`FOLLOW`/Range/`⚙ MIDI`/`MIDI LEARN`/élő MIDI státusz; és `camStudioBox`: Kamera Mix vezérlők).
+
+## [v0.12.0-alpha] - 2026-12-07
+- **BTrack-stílusú Stabil Audio BPM Follower (`audio_reactive.*`, `midi_engine.*`, `rhythm_filter.*`):**
+  - Valós OBS mintavételi frekvencia (`obs_get_audio_info`) és sztereó (`ch0+ch1`) bemenet használata (nincs 44.1kHz-es tempó eltolódás vagy féloldalas ütő-vesztés).
+  - 200 Hz-es (5 ms) 4-sávos perkusszív onset detektor (`<130 Hz` Kick, `130–1200 Hz`, `1.2–5 kHz`, `>5 kHz` csillapított hi-hat) 8 másodperces (`1600` frame) ablakban.
+  - Torzítatlan Pearson-autokorreláció (`N-L` normálással), 4-felharmonikusos comb szűrőbank `0.5 BPM` felbontású hisztogramban, log-Gauss (Rayleigh) tempó súlyozás és oktáv-ugrás gátló.
+  - Folyamatos Leaky Tempo Histogram + **Anchor Hiszterézis Zár** (egy számon belül nem ugrálhat ki `±4.5 BPM`-nél jobban zajra, és kiállásoknál/csendben **`HOLD`** módban megtartja a zárolt BPM-et; `TAP` gombbal azonnali újra-horgonyzás).
+- **Kompakt Studio Fejléc (`lpd8_dock.cpp`):**
+  - A dupla keret és üres nyújtások megszüntetve: egyetlen kompakt `topStudioBox` 3 db szoros `22px`-es sorral, kitöltő `Expanding` listákkal/csúszkával és élő `MIDI` státusz-kapszulával.

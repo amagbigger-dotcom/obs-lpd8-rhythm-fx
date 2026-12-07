@@ -398,10 +398,22 @@ void MidiEngine::tapTempo()
             double bpm = 60.0 / dt;
             setInternalBpm(bpm);
             m_audioFollowBpm.store(std::clamp(bpm, 30.0, 300.0), std::memory_order_release);
+            m_tapSeedPending.store(true, std::memory_order_release);
         }
     }
     m_lastTapQpc = now.QuadPart;
 #endif
+}
+
+bool MidiEngine::consumeTapSeed(double *outBpm)
+{
+    if (m_tapSeedPending.exchange(false, std::memory_order_acq_rel)) {
+        if (outBpm) {
+            *outBpm = m_internalBpm.load(std::memory_order_acquire);
+        }
+        return true;
+    }
+    return false;
 }
 
 void MidiEngine::updateAudioFollowEstimate(double targetBpm, float confidence, double targetPhase)
@@ -433,27 +445,27 @@ void MidiEngine::updateFallbackClock(double deltaSeconds)
 
         if (m_audioFollowEnabled.load(std::memory_order_acquire)) {
             float conf = m_audioFollowConf.load(std::memory_order_acquire);
-            if (conf > 0.28f) {
+            if (conf > 0.32f) {
                 double targetBpm = m_audioFollowBpm.load(std::memory_order_acquire);
                 double diff = targetBpm - bpm;
-                double slewRate = (std::abs(diff) > 15.0 && conf > 0.42f) ? 3.5 : 1.4;
+                double slewRate = (std::abs(diff) > 5.0) ? 4.5 : 1.2;
                 double alpha = std::clamp(deltaSeconds * slewRate, 0.0, 1.0);
                 bpm = std::clamp(bpm + diff * alpha, 30.0, 300.0);
                 m_internalBpm.store(bpm, std::memory_order_release);
 
-                // Soft PLL beat phase alignment toward audio downbeat (always monotonic forward!)
+                // Gentle monotonic PLL beat phase alignment toward audio downbeat
                 double curPhase = cur - std::floor(cur);
                 double targetPhase = m_audioFollowPhase.load(std::memory_order_acquire);
                 double err = targetPhase - curPhase;
                 if (err > 0.5) err -= 1.0;
                 if (err < -0.5) err += 1.0;
-                phaseCorrection = err * std::clamp(deltaSeconds * 1.8 * static_cast<double>(conf), 0.0, 0.20);
+                phaseCorrection = err * std::clamp(deltaSeconds * 1.4 * static_cast<double>(conf), 0.0, 0.12);
             }
         }
 
         double beatsPerSec = bpm / 60.0;
         double baseDelta = deltaSeconds * beatsPerSec;
-        double safeDelta = std::max(baseDelta * 0.5, baseDelta + phaseCorrection);
+        double safeDelta = std::max(baseDelta * 0.75, baseDelta + phaseCorrection);
         m_internalBeatAccum.store(cur + safeDelta, std::memory_order_release);
     }
 }

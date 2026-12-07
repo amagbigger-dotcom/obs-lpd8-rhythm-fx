@@ -87,6 +87,7 @@ public:
     void setInternalBpm(double bpm);
     double getInternalBpm() const { return m_internalBpm.load(std::memory_order_acquire); }
     void tapTempo();
+    bool consumeTapSeed(double *outBpm);
     void updateFallbackClock(double deltaSeconds);
 
     void setAudioFollowEnabled(bool enabled) { m_audioFollowEnabled.store(enabled, std::memory_order_release); }
@@ -148,6 +149,7 @@ private:
     std::atomic<double> m_audioFollowBpm{120.0};
     std::atomic<float> m_audioFollowConf{0.0f};
     std::atomic<double> m_audioFollowPhase{0.0};
+    std::atomic<bool> m_tapSeedPending{false};
 
     std::atomic<uint32_t> m_lastRawMsg{0};
     std::atomic<int> m_lastMsgSource{-1};
