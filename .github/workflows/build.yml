@@ -112,6 +112,11 @@ jobs:
           Copy-Item "build\obs-lpd8-rhythm-fx.dll" "dist\obs-plugins\64bit\"
           Copy-Item "data\*" "dist\data\obs-plugins\obs-lpd8-rhythm-fx\" -Recurse
 
+      - name: Build Windows Setup Installer
+        shell: pwsh
+        run: |
+          .\installer\build_installer.ps1 -DllPath "build\obs-lpd8-rhythm-fx.dll"
+
       - name: Upload DLL Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -128,5 +133,7 @@ jobs:
         with:
           tag_name: latest
           name: Latest Build
-          files: obs-lpd8-rhythm-fx-windows-x64.zip
+          files: |
+            obs-lpd8-rhythm-fx-windows-x64.zip
+            dist/OBS-LPD8-Rhythm-FX-v0.13.1-Setup.exe
           prerelease: true

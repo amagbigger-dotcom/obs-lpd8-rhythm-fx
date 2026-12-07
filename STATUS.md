@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.13.1-alpha` (Valódi arányosan skálázódó responsive `chassis`, padok és `ModDial` potik üres hézag nélkül, 512-pontos SuperFlux STFT BPM Follower, 3 új v0.13 Techno preset sablon)
+- **Verzió:** `v0.13.1-alpha` (Önálló Windows `.exe` telepítő + 20 új Techno preset csomag `13–32` integrálva a GitHub Actions Release zip-be is)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
