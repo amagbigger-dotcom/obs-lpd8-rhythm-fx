@@ -111,7 +111,8 @@ const std::array<QColor, 4> &ModDial::lfoColors()
 
 ModDial::ModDial(QWidget *parent) : QWidget(parent)
 {
-    setFixedSize(60, 60);
+    setMinimumSize(56, 56);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setCursor(Qt::PointingHandCursor);
     setToolTip("Húzás fel/le: érték állítása | LFO Link módban: -100%..+100% modulációs arány (dupla katt: 0%)");
 }
@@ -165,6 +166,7 @@ void ModDial::paintEvent(QPaintEvent *)
 
     const float w = static_cast<float>(width());
     const float h = static_cast<float>(height());
+    const float side = std::min(w, h);
     const float cx = w * 0.5f;
     const float cy = h * 0.5f;
 
@@ -173,13 +175,15 @@ void ModDial::paintEvent(QPaintEvent *)
     const int startDeg16 = 225 * 16;
     const int fullSpan16 = -270 * 16;
 
-    // Outer colored LFO modulation arcs
-    QRectF modRect(5.0, 5.0, w - 10.0, h - 10.0);
+    // Outer colored LFO modulation arcs (square centered in current widget bounds)
+    const float rMod = (side - 10.0f) * 0.5f;
+    const float rTrack = (side - 22.0f) * 0.5f;
+    QRectF modRect(cx - rMod, cy - rMod, rMod * 2.0f, rMod * 2.0f);
     const auto &colors = lfoColors();
 
     // Base track background
     p.setPen(QPen(QColor("#3f3f46"), 4.0, Qt::SolidLine, Qt::RoundCap));
-    QRectF trackRect(11.0, 11.0, w - 22.0, h - 22.0);
+    QRectF trackRect(cx - rTrack, cy - rTrack, rTrack * 2.0f, rTrack * 2.0f);
     p.drawArc(trackRect, startDeg16, fullSpan16);
 
     // Base value arc (cyan-blue)
@@ -220,7 +224,7 @@ void ModDial::paintEvent(QPaintEvent *)
     }
 
     // Inner knob body
-    float innerR = (w - 30.0f) * 0.5f;
+    float innerR = std::max(10.0f, (side - 30.0f) * 0.5f);
     p.setPen(QPen(m_activeLinkLfo >= 0 ? colors[m_activeLinkLfo] : QColor("#52525b"), m_activeLinkLfo >= 0 ? 2.0 : 1.5));
     p.setBrush(QColor("#27272a"));
     p.drawEllipse(QPointF(cx, cy), innerR, innerR);
@@ -244,7 +248,7 @@ void ModDial::paintEvent(QPaintEvent *)
     if (std::abs(m_liveValue - m_baseValue) > 0.005f) {
         float liveDeg = 225.0f - m_liveValue * 270.0f;
         float rad = liveDeg * kDegToRad;
-        float rDot = (w - 22.0f) * 0.5f;
+        float rDot = rTrack;
         QPointF dotPos(cx + std::cos(rad) * rDot, cy - std::sin(rad) * rDot);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor("#ffffff"));
@@ -489,7 +493,6 @@ void Lpd8Dock::setupUi()
     m_lastMidiLabel = new QLabel("MIDI: --", topStudioBox);
     m_lastMidiLabel->setFixedHeight(25);
     m_lastMidiLabel->setMinimumWidth(95);
-    m_lastMidiLabel->setMaximumWidth(160);
     m_lastMidiLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_lastMidiLabel->setStyleSheet("background-color: #111114; border: 1px solid #27272a; border-radius: 3px; color: #a1a1aa; font-size: 10px; padding: 0 6px;");
     topRowB->addWidget(m_lastMidiLabel, 1);
@@ -585,7 +588,8 @@ void Lpd8Dock::setupUi()
     for (int p = 0; p < 8; ++p) {
         m_progBtns[p] = new QPushButton(QString("P%1").arg(p + 1), this);
         m_progBtns[p]->setCheckable(true);
-        m_progBtns[p]->setFixedSize(32, 23);
+        m_progBtns[p]->setMinimumSize(32, 23);
+        m_progBtns[p]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         m_progBtns[p]->setToolTip(QString("Program %1 (MIDI Ch%2 vagy PROG CHNG + PAD %1)").arg(p + 1).arg(p + 2));
         m_progBtns[p]->setStyleSheet(
             "QPushButton { background-color: #27272a; border: 1px solid #3f3f46; font-size: 10px; }"
@@ -594,10 +598,11 @@ void Lpd8Dock::setupUi()
         connect(m_progBtns[p], &QPushButton::clicked, this, [this, p]() { onProgramClicked(p); });
         progGrid->addWidget(m_progBtns[p], p % 4, p / 4);
     }
-    leftCol->addLayout(progGrid);
+    leftCol->addLayout(progGrid, 1);
 
     m_overviewBtn = new QPushButton("OVERVIEW", this);
-    m_overviewBtn->setFixedSize(67, 22);
+    m_overviewBtn->setMinimumSize(67, 22);
+    m_overviewBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_overviewBtn->setStyleSheet("font-size: 9px; padding: 1px;");
     m_overviewBtn->setToolTip("K1-4 = LFO 1-4 Depth | K5-8 = FX 1-4 P1");
     connect(m_overviewBtn, &QPushButton::clicked, this, &Lpd8Dock::onOverviewClicked);
@@ -606,14 +611,14 @@ void Lpd8Dock::setupUi()
     m_bipolarBtn = new QPushButton("BIPOLAR", this);
     m_bipolarBtn->setCheckable(true);
     m_bipolarBtn->setEnabled(false);
-    m_bipolarBtn->setFixedSize(67, 22);
+    m_bipolarBtn->setMinimumSize(67, 22);
+    m_bipolarBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_bipolarBtn->setStyleSheet("QPushButton { font-size: 9px; padding: 1px; } QPushButton:checked { background-color: #0891b2; border-color: #22d3ee; }");
     m_bipolarBtn->setToolTip("Kiválasztott LFO bipoláris (-100%..+100%) / unipoláris (0%..100%) módja");
     connect(m_bipolarBtn, &QPushButton::toggled, this, &Lpd8Dock::onBipolarToggled);
     leftCol->addWidget(m_bipolarBtn);
 
-    leftCol->addStretch();
-    hwLayout->addLayout(leftCol);
+    hwLayout->addLayout(leftCol, 1);
 
     // --- Center: 2x4 Pads ---
     auto *padGrid = new QGridLayout();
@@ -621,6 +626,7 @@ void Lpd8Dock::setupUi()
     const auto &allEffects = filter::EffectRegistry::allEffects();
 
     for (int col = 0; col < 4; ++col) {
+        padGrid->setColumnStretch(col, 1);
         // Top row: PAD 5..8 (LFO 1..4) with colored meter + LINK button
         int topIdx = 4 + col;
         auto *topCell = new QVBoxLayout();
@@ -635,11 +641,12 @@ void Lpd8Dock::setupUi()
         topCell->addWidget(m_lfoMeters[col]);
 
         m_pads[topIdx] = new QPushButton(QString("PAD %1\nLFO %2").arg(topIdx + 1).arg(col + 1), this);
-        m_pads[topIdx]->setFixedSize(114, 48);
+        m_pads[topIdx]->setMinimumSize(112, 46);
+        m_pads[topIdx]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         m_pads[topIdx]->setToolTip("Rövid kattintás: LFO Ki/Be | Hosszan nyomva: 8 potméter LFO módba");
         connect(m_pads[topIdx], &QPushButton::pressed, this, [this, topIdx]() { onPadPressed(topIdx); });
         connect(m_pads[topIdx], &QPushButton::released, this, [this, topIdx]() { onPadReleased(topIdx); });
-        topCell->addWidget(m_pads[topIdx]);
+        topCell->addWidget(m_pads[topIdx], 1);
 
         // Edit + Colored Link button row under LFO pad
         auto *lfoBtnRow = new QHBoxLayout();
@@ -670,14 +677,18 @@ void Lpd8Dock::setupUi()
         botCell->setSpacing(3);
 
         m_pads[botIdx] = new QPushButton(QString("PAD %1\nFX %2").arg(botIdx + 1).arg(col + 1), this);
-        m_pads[botIdx]->setFixedSize(114, 48);
+        m_pads[botIdx]->setMinimumSize(112, 46);
+        m_pads[botIdx]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         m_pads[botIdx]->setToolTip("Rövid kattintás: Effekt Ki/Be | Hosszan nyomva: 8 potméter Effekt módba");
         connect(m_pads[botIdx], &QPushButton::pressed, this, [this, botIdx]() { onPadPressed(botIdx); });
         connect(m_pads[botIdx], &QPushButton::released, this, [this, botIdx]() { onPadReleased(botIdx); });
-        botCell->addWidget(m_pads[botIdx]);
+        botCell->addWidget(m_pads[botIdx], 1);
 
         m_effectCombos[col] = new QComboBox(this);
-        m_effectCombos[col]->setFixedWidth(114);
+        m_effectCombos[col]->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        m_effectCombos[col]->setMinimumContentsLength(10);
+        m_effectCombos[col]->setMinimumWidth(112);
+        m_effectCombos[col]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         m_effectCombos[col]->setStyleSheet("font-size: 10px;");
         for (const auto &eff : allEffects) {
             m_effectCombos[col]->addItem(QString::fromUtf8(eff.displayName), eff.id);
@@ -694,10 +705,12 @@ void Lpd8Dock::setupUi()
 
         padGrid->addLayout(botCell, 1, col);
     }
+    padGrid->setRowStretch(0, 1);
+    padGrid->setRowStretch(1, 1);
 
     auto *centerCol = new QVBoxLayout();
     centerCol->setSpacing(5);
-    centerCol->addLayout(padGrid);
+    centerCol->addLayout(padGrid, 1);
 
     // 3 Global Horizontal Audio Sliders snugly below EDIT FX buttons
     auto *audioBar = new QHBoxLayout();
@@ -715,7 +728,8 @@ void Lpd8Dock::setupUi()
         m_audioSliders[i]->setRange(-100, 100);
         m_audioSliders[i]->setValue(0);
         m_audioSliders[i]->setSingleStep(5);
-        m_audioSliders[i]->setFixedWidth(74);
+        m_audioSliders[i]->setMinimumWidth(68);
+        m_audioSliders[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         m_audioSliders[i]->setToolTip(QString("Globális %1 zenei ritmus moduláció (-100%..+100%)").arg(audioNames[i]));
         connect(m_audioSliders[i], &QSlider::valueChanged, this, &Lpd8Dock::onGlobalAudioChanged);
 
@@ -726,22 +740,23 @@ void Lpd8Dock::setupUi()
         connect(rstBtn, &QPushButton::clicked, this, [this, i]() { m_audioSliders[i]->setValue(0); });
 
         itemBox->addWidget(m_audioSliderLabels[i]);
-        itemBox->addWidget(m_audioSliders[i]);
+        itemBox->addWidget(m_audioSliders[i], 1);
         itemBox->addWidget(rstBtn);
-        audioBar->addLayout(itemBox);
+        audioBar->addLayout(itemBox, 1);
     }
     centerCol->addLayout(audioBar);
-    hwLayout->addLayout(centerCol);
+    hwLayout->addLayout(centerCol, 6);
 
     // --- Right: 2x4 Custom ModDials K1..K8 ---
     auto *knobGrid = new QGridLayout();
     knobGrid->setSpacing(4);
     for (int row = 0; row < 2; ++row) {
+        knobGrid->setRowStretch(row, 1);
         for (int col = 0; col < 4; ++col) {
+            if (row == 0) knobGrid->setColumnStretch(col, 1);
             int kIdx = row * 4 + col;
             auto *cell = new QVBoxLayout();
             cell->setSpacing(1);
-            cell->setAlignment(Qt::AlignCenter);
 
             m_knobs[kIdx] = new ModDial(this);
             connect(m_knobs[kIdx], &ModDial::baseValueChanged, this, [this, kIdx](float v) { onKnobBaseChanged(kIdx, v); });
@@ -750,27 +765,27 @@ void Lpd8Dock::setupUi()
 
             m_knobLabels[kIdx] = new QLabel(QString("K%1").arg(kIdx + 1), this);
             m_knobLabels[kIdx]->setAlignment(Qt::AlignCenter);
-            m_knobLabels[kIdx]->setFixedWidth(74);
+            m_knobLabels[kIdx]->setMinimumWidth(68);
+            m_knobLabels[kIdx]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             m_knobLabels[kIdx]->setStyleSheet("border: none; font-size: 10px; font-weight: bold; color: #d4d4d8;");
 
             m_knobValues[kIdx] = new QLabel("0%", this);
             m_knobValues[kIdx]->setAlignment(Qt::AlignCenter);
-            m_knobValues[kIdx]->setFixedWidth(74);
+            m_knobValues[kIdx]->setMinimumWidth(68);
+            m_knobValues[kIdx]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
             m_knobValues[kIdx]->setStyleSheet("border: none; font-size: 10px; color: #38bdf8;");
 
-            cell->addWidget(m_knobs[kIdx], 0, Qt::AlignCenter);
+            cell->addWidget(m_knobs[kIdx], 1);
             cell->addWidget(m_knobLabels[kIdx]);
             cell->addWidget(m_knobValues[kIdx]);
             knobGrid->addLayout(cell, row, col);
         }
     }
-    hwLayout->addLayout(knobGrid);
-    hwLayout->addStretch(1);
+    hwLayout->addLayout(knobGrid, 5);
 
     topStudioBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    chassis->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    root->addWidget(chassis);
-    root->addStretch(1);
+    chassis->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    root->addWidget(chassis, 1);
 }
 
 void Lpd8Dock::populateFilterCombo()

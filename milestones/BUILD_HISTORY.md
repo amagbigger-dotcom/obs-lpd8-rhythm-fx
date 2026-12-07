@@ -270,3 +270,7 @@
   - Törölve a felesleges `AKAI LPD8 mk2 — RHYTHM FX   PROG 1 | K1–K8 FÓKUSZ...` középső sáv (a sárga pad/edit keret egyedül jelzi a fókuszt).
   - Törölve a bal alsó redundáns `CH 2-9 AUTO`, `PAD: LED SYNC` (már a `⚙ MIDI` dialógusban élnek) és a `HW: P1–P8 (Ch2–9 / PC)` felirat, így megszűnt a `BEAT/BASS/HIGH` fölötti és a potméterek közti üres magassági hézag.
   - Visszaállítva a padok szélessége (`114 px`), hogy az effektnevek ne vágódjanak le, `70–160 (House)` tartomány-lista szélesítve (`128 px`), és `LFO` szintmérőkön aktív `12%` alapjelzés (`• BE` állapotban sosem fekete teljesen).
+
+## [v0.13.1-alpha] - 2026-12-07
+- **Valódi arányos responsive hardver-chassi (`lpd8_dock.cpp`):**
+  - Eltávolítva az üres jobboldali/alsó `addStretch(1)` kitöltés és a fix `ModDial` / `Pad` méretkorlátok; helyette arányos `Expanding` méretpolitikák (`leftCol=1`, `centerCol=6`, `knobGrid=5`) és középre igazított négyzet-arányos `ModDial::paintEvent` skálázás, valamint szabadon nyúló `MIDI:` státuszsáv a felső sorban. Ha nagyobbra van húzva az ablak, az egész vezérlőfelület együtt nő, nincs fölösleges üres sáv.
