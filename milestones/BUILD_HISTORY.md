@@ -262,3 +262,11 @@
 - **BPM Follower szigorú Acquisition & Lock állapotgép (`audio_reactive.hpp/.cpp`):**
   - 100 Hz `[0.25, 0.50, 0.25]` simított onset burkoló (`8.0s` ablak) a mikroidőzítési tű-zaj megszüntetésére, torzítatlan hisztogram (`alpha = 0.07`, ~2.9s állandó), dupla/fele oktáv-őrszem és szigorú lock (`±2.5 BPM` 1 mp konszenzus az első lockhoz, max `±4 BPM` mikrokövetés, és `1.48×` fölény `2.4s`-on át zeneváltáshoz).
 - **Panel arányok javítása (`lpd8_dock.cpp`):** `AdjustToMinimumContentsLengthWithIcon` a `Forrás` / `Audio` / `Kamera` listákra (hogy a hosszú nevek ne feszítsék szét az alsó panelt), szellősebb `25px`-es felső gombok, illetve tömörített pad/poti chassi (`104×48` pad, `58×58` ModDial).
+
+## [v0.13.0-alpha] - 2026-12-07
+- **Valódi 512-pontos Radix-2 STFT SuperFlux BPM Follower (`audio_reactive.hpp/.cpp`):**
+  - Előre számított Hann-ablakos 512 pontos FFT (256-os átlapolással, zero heap alloc az audio szálon) + Böck-féle **SuperFlux** szomszéd-bin maximummal, ami frekvencia-tartományban leválasztja a lábdob/pergő tranzienseket a folyamatos bassline-ról és szintiszőnyegről.
+- **Letisztított, lényegesen alacsonyabb Dock elrendezés (`lpd8_dock.hpp/.cpp`, `rhythm_filter.cpp`):**
+  - Törölve a felesleges `AKAI LPD8 mk2 — RHYTHM FX   PROG 1 | K1–K8 FÓKUSZ...` középső sáv (a sárga pad/edit keret egyedül jelzi a fókuszt).
+  - Törölve a bal alsó redundáns `CH 2-9 AUTO`, `PAD: LED SYNC` (már a `⚙ MIDI` dialógusban élnek) és a `HW: P1–P8 (Ch2–9 / PC)` felirat, így megszűnt a `BEAT/BASS/HIGH` fölötti és a potméterek közti üres magassági hézag.
+  - Visszaállítva a padok szélessége (`114 px`), hogy az effektnevek ne vágódjanak le, `70–160 (House)` tartomány-lista szélesítve (`128 px`), és `LFO` szintmérőkön aktív `12%` alapjelzés (`• BE` állapotban sosem fekete teljesen).

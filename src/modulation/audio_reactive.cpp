@@ -8,6 +8,7 @@ namespace {
 
 constexpr double kHistMinBpm = 65.0;
 constexpr double kHistStepBpm = 0.5;
+constexpr double kTwoPiD = 6.28318530717958647692;
 
 double binToBpm(int bin)
 {
@@ -36,7 +37,27 @@ float sampleRingLinear(const float *arr, uint32_t len, double idx)
 
 } // namespace
 
-AudioReactiveEngine::AudioReactiveEngine() = default;
+AudioReactiveEngine::AudioReactiveEngine()
+{
+    for (uint32_t i = 0; i < kFftSize; ++i) {
+        m_hannWindow[i] = static_cast<float>(
+            0.5 * (1.0 - std::cos(kTwoPiD * static_cast<double>(i) / static_cast<double>(kFftSize - 1u))));
+
+        uint16_t rev = 0;
+        uint32_t tmp = i;
+        for (uint32_t b = 0; b < 9u; ++b) {
+            rev = static_cast<uint16_t>((rev << 1) | (tmp & 1u));
+            tmp >>= 1;
+        }
+        m_bitRev[i] = rev;
+    }
+
+    for (uint32_t k = 0; k < kFftSize / 2u; ++k) {
+        double angle = -kTwoPiD * static_cast<double>(k) / static_cast<double>(kFftSize);
+        m_twiddleCos[k] = static_cast<float>(std::cos(angle));
+        m_twiddleSin[k] = static_cast<float>(std::sin(angle));
+    }
+}
 
 void AudioReactiveEngine::processAudioBuffer(const float *ch0, const float *ch1, size_t frames, uint32_t sampleRate)
 {
@@ -46,88 +67,125 @@ void AudioReactiveEngine::processAudioBuffer(const float *ch0, const float *ch1,
     const float dt = 1.0f / static_cast<float>(sampleRate);
     constexpr float twoPi = 2.0f * 3.14159265f;
 
-    const float rcSub = 1.0f / (twoPi * 130.0f);
+    const float rcSub = 1.0f / (twoPi * 160.0f);
     const float alphaSub = dt / (rcSub + dt);
 
-    const float rcMid = 1.0f / (twoPi * 1200.0f);
-    const float alphaMid = dt / (rcMid + dt);
-
-    const float rcAir = 1.0f / (twoPi * 5000.0f);
+    const float rcAir = 1.0f / (twoPi * 2500.0f);
     const float alphaAir = rcAir / (rcAir + dt);
 
-    float sumSub = 0.0f;
+    float sumBass = 0.0f;
     float sumMid = 0.0f;
     float sumHigh = 0.0f;
 
-    const uint32_t hopTarget = std::max<uint32_t>(sampleRate / 100u, 32u);
-    m_fluxRateHz.store(static_cast<double>(sampleRate) / static_cast<double>(hopTarget), std::memory_order_relaxed);
+    // 512 samples per 2-hop cycle -> exact 93.75 Hz at 48 kHz or 86.13 Hz at 44.1 kHz
+    m_fluxRateHz.store(static_cast<double>(sampleRate) / static_cast<double>(kFftSize), std::memory_order_relaxed);
+    const float binHz = static_cast<float>(sampleRate) / static_cast<float>(kFftSize);
 
     for (size_t i = 0; i < frames; ++i) {
         float x = ch1 ? (0.5f * (ch0[i] + ch1[i])) : ch0[i];
 
         m_lpSub += alphaSub * (x - m_lpSub);
-        m_lpMid += alphaMid * (x - m_lpMid);
         m_hpAir = alphaAir * (m_hpAir + x - m_hpAirPrevIn);
         m_hpAirPrevIn = x;
 
-        float sub = m_lpSub;
-        float lowMid = m_lpMid - m_lpSub;
-        float highMid = x - m_lpMid - m_hpAir;
-        float air = m_hpAir;
+        float bass = m_lpSub;
+        float high = m_hpAir;
+        float mid = x - bass - high;
 
-        float s2 = sub * sub;
-        float lm2 = lowMid * lowMid;
-        float hm2 = highMid * highMid;
-        float a2 = air * air;
+        sumBass += bass * bass;
+        sumMid += mid * mid;
+        sumHigh += high * high;
 
-        sumSub += s2;
-        sumMid += lm2;
-        sumHigh += hm2 + a2;
+        m_fftHistory[m_fftHistPos] = x;
+        m_fftHistPos = (m_fftHistPos + 1u) & (kFftSize - 1u);
+        ++m_hopSamples;
 
-        m_accSubSq += static_cast<double>(s2);
-        m_accLowMidSq += static_cast<double>(lm2);
-        m_accHighMidSq += static_cast<double>(hm2);
-        m_accAirSq += static_cast<double>(a2);
-        ++m_accSamples;
+        if (m_hopSamples >= kFftHop) {
+            m_hopSamples = 0;
 
-        if (m_accSamples >= hopTarget) {
-            double invHop = 1.0 / static_cast<double>(m_accSamples);
-            float rSub = std::sqrt(static_cast<float>(m_accSubSq * invHop));
-            float rLm  = std::sqrt(static_cast<float>(m_accLowMidSq * invHop));
-            float rHm  = std::sqrt(static_cast<float>(m_accHighMidSq * invHop));
-            float rAir = std::sqrt(static_cast<float>(m_accAirSq * invHop));
+            // Window & bit-reverse order copy
+            for (uint32_t n = 0; n < kFftSize; ++n) {
+                uint32_t srcIdx = (m_fftHistPos + n) & (kFftSize - 1u);
+                float wSample = m_fftHistory[srcIdx] * m_hannWindow[n];
+                uint16_t r = m_bitRev[n];
+                m_fftRe[r] = wSample;
+                m_fftIm[r] = 0.0f;
+            }
 
-            float lSub = std::log1p(35.0f * rSub);
-            float lLm  = std::log1p(35.0f * rLm);
-            float lHm  = std::log1p(35.0f * rHm);
-            float lAir = std::log1p(35.0f * rAir);
+            // In-place 512-point Cooley-Tukey Radix-2 FFT
+            for (uint32_t len = 2u; len <= kFftSize; len <<= 1u) {
+                uint32_t half = len >> 1u;
+                uint32_t step = kFftSize / len;
+                for (uint32_t start = 0; start < kFftSize; start += len) {
+                    for (uint32_t k = 0; k < half; ++k) {
+                        uint32_t twIdx = k * step;
+                        float c = m_twiddleCos[twIdx];
+                        float s = m_twiddleSin[twIdx];
+                        uint32_t evenIdx = start + k;
+                        uint32_t oddIdx = evenIdx + half;
+                        float oRe = m_fftRe[oddIdx];
+                        float oIm = m_fftIm[oddIdx];
+                        float tRe = c * oRe - s * oIm;
+                        float tIm = s * oRe + c * oIm;
+                        float eRe = m_fftRe[evenIdx];
+                        float eIm = m_fftIm[evenIdx];
+                        m_fftRe[evenIdx] = eRe + tRe;
+                        m_fftIm[evenIdx] = eIm + tIm;
+                        m_fftRe[oddIdx] = eRe - tRe;
+                        m_fftIm[oddIdx] = eIm - tIm;
+                    }
+                }
+            }
 
-            // Kick & snare dominate; air hats heavily suppressed to eliminate 2x octave triggers
-            float flux = std::max(0.0f, lSub - m_prevLogSub) * 2.50f
-                       + std::max(0.0f, lLm  - m_prevLogLowMid) * 1.10f
-                       + std::max(0.0f, lHm  - m_prevLogHighMid) * 0.55f
-                       + std::max(0.0f, lAir - m_prevLogAir) * 0.15f;
+            // Compute SuperFlux across 255 spectral bins (suppresses sustained bass/synths & vibrato)
+            std::array<float, kFftSize / 2 + 1> curLogMag{};
+            constexpr float invNorm = 2.0f / static_cast<float>(kFftSize);
+            for (uint32_t b = 1u; b < kFftSize / 2u; ++b) {
+                float re = m_fftRe[b];
+                float im = m_fftIm[b];
+                float mag = std::sqrt(re * re + im * im) * invNorm;
+                curLogMag[b] = std::log1p(45.0f * mag);
+            }
 
-            m_prevLogSub     = m_prevLogSub * 0.35f + lSub * 0.65f;
-            m_prevLogLowMid  = m_prevLogLowMid * 0.35f + lLm * 0.65f;
-            m_prevLogHighMid = m_prevLogHighMid * 0.35f + lHm * 0.65f;
-            m_prevLogAir     = m_prevLogAir * 0.35f + lAir * 0.65f;
+            float frameFlux = 0.0f;
+            float frameKick = 0.0f;
+            for (uint32_t b = 1u; b < kFftSize / 2u; ++b) {
+                float refPrev = std::max(m_prevLogMag[b], std::max(m_prevLogMag[b - 1u], m_prevLogMag[b + 1u]));
+                float diff = std::max(0.0f, curLogMag[b] - refPrev);
+                float freq = static_cast<float>(b) * binHz;
+                if (freq < 180.0f) {
+                    frameFlux += diff * 2.2f;
+                    frameKick += diff * 2.0f + curLogMag[b] * 0.25f;
+                } else if (freq < 2200.0f) {
+                    frameFlux += diff * 1.15f;
+                } else if (freq < 6000.0f) {
+                    frameFlux += diff * 0.55f;
+                } else {
+                    frameFlux += diff * 0.12f;
+                }
+            }
 
-            uint32_t wIdx = m_fluxWriteIdx.load(std::memory_order_relaxed);
-            m_fluxRing[wIdx & (kFluxSize - 1u)] = flux;
-            m_bassRing[wIdx & (kFluxSize - 1u)] = std::max(0.0f, lSub - m_prevLogSub * 0.6f) + rSub * 1.5f;
-            m_fluxWriteIdx.store(wIdx + 1u, std::memory_order_release);
+            for (uint32_t b = 1u; b < kFftSize / 2u; ++b) {
+                m_prevLogMag[b] = m_prevLogMag[b] * 0.42f + curLogMag[b] * 0.58f;
+            }
 
-            m_accSubSq = 0.0;
-            m_accLowMidSq = 0.0;
-            m_accHighMidSq = 0.0;
-            m_accAirSq = 0.0;
-            m_accSamples = 0;
+            m_pendingFlux += frameFlux;
+            m_pendingKick += frameKick;
+            ++m_hopPairToggle;
+            if (m_hopPairToggle >= 2u) {
+                uint32_t wIdx = m_fluxWriteIdx.load(std::memory_order_relaxed);
+                m_fluxRing[wIdx & (kFluxSize - 1u)] = m_pendingFlux * 0.5f;
+                m_bassRing[wIdx & (kFluxSize - 1u)] = m_pendingKick * 0.5f;
+                m_fluxWriteIdx.store(wIdx + 1u, std::memory_order_release);
+                m_pendingFlux = 0.0f;
+                m_pendingKick = 0.0f;
+                m_hopPairToggle = 0;
+            }
         }
     }
 
     float invFrames = 1.0f / static_cast<float>(frames);
-    float rmsBass = std::sqrt(sumSub * invFrames);
+    float rmsBass = std::sqrt(sumBass * invFrames);
     float rmsMid = std::sqrt(sumMid * invFrames);
     float rmsHigh = std::sqrt(sumHigh * invFrames);
 
@@ -135,7 +193,6 @@ void AudioReactiveEngine::processAudioBuffer(const float *ch0, const float *ch1,
     m_midRaw.store(rmsMid, std::memory_order_release);
     m_highRaw.store(rmsHigh, std::memory_order_release);
 
-    // Onset / Kick detection on Bass band
     m_bassAvg = m_bassAvg * 0.92f + rmsBass * 0.08f;
     if (rmsBass > m_bassAvg * 1.45f && rmsBass > 0.025f) {
         m_beatTriggered.store(true, std::memory_order_release);
@@ -197,7 +254,7 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
     const double fallbackBpm = m_isLocked ? m_lockedBpm : currentBpmHint;
 
     uint32_t wIdx = m_fluxWriteIdx.load(std::memory_order_acquire);
-    if (wIdx < 400u) { // Wait for 4.0 seconds of audio before locking
+    if (wIdx < 360u) { // ~3.8s initial buffer fill
         *outBpm = fallbackBpm;
         *outConfidence = 0.0f;
         *outTargetPhase = 0.0;
@@ -214,16 +271,14 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
     }
 
     const float rawMean = rawSum / static_cast<float>(evalLen);
-    if (rawMean < 0.0020f) {
-        // Silence / breakdown pause: freeze histogram and hold locked BPM
+    if (rawMean < 0.01f) {
         *outBpm = fallbackBpm;
         *outConfidence = 0.0f;
         *outTargetPhase = 0.0;
         return;
     }
 
-    // 1. Gentle [0.25, 0.50, 0.25] temporal smoothing + adaptive baseline subtraction
-    // Smooths ~10ms micro-timing jitter into broad ~25ms beat pulses for clean ACF ridges
+    // 1. Temporal pulse smoothing [0.25, 0.50, 0.25] + adaptive baseline whitening
     float localAvg = rawMean;
     float odfSum = 0.0f;
     for (uint32_t i = 0; i < evalLen; ++i) {
@@ -244,14 +299,14 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
         varAcc += static_cast<double>(m_workOdf[i]) * static_cast<double>(m_workOdf[i]);
     }
     const double var0 = varAcc / static_cast<double>(evalLen);
-    if (var0 < 1.0e-7) {
+    if (var0 < 1.0e-6) {
         *outBpm = fallbackBpm;
         *outConfidence = 0.0f;
         *outTargetPhase = 0.0;
         return;
     }
 
-    // 2. Unbiased Pearson Autocorrelation (eliminates short-lag bias)
+    // 2. Unbiased Pearson Autocorrelation
     const uint32_t maxLag = std::min<uint32_t>(kMaxLag, (evalLen * 55u) / 100u);
     m_workAcf[0] = 1.0f;
     for (uint32_t L = 1; L <= maxLag; ++L) {
@@ -308,11 +363,9 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
             comb /= wSum;
         }
 
-        // Anti-double-time guard: kill 2x harmonic peak if 1*tau lacks fundamental energy
         if (acf2 > 0.05f && acf1 < acf2 * 0.35f) {
             comb *= 0.40f;
         }
-        // Anti-half-time guard: resolve 0.5x ambiguity upward if double tempo has strong ACF
         if (candBpm < 95.0 && candBpm * 2.0 <= maxBpm) {
             float halfTauAcf = sampleAcfLinear(m_workAcf.data(), maxLag, tau * 0.5);
             if (halfTauAcf >= acf1 * 0.65f) {
@@ -320,16 +373,14 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
             }
         }
 
-        // Log-Gaussian (Rayleigh-style) perceptual prior
         double logDiff = std::log2(candBpm / priorCenter) / 0.45;
         float prior = static_cast<float>(std::exp(-0.5 * logDiff * logDiff));
 
-        // Slow leaky histogram (~3.3s time constant at 5Hz evaluation -> immune to fills!)
         float instantScore = comb * prior;
         m_tempoHist[b] = m_tempoHist[b] * 0.93f + instantScore * 0.07f;
     }
 
-    // 4. Histogram Peak & Contrast Check
+    // 4. Peak Picking & Contrast Confidence
     int bestBin = -1;
     float bestScore = 0.0f;
     int validCount = 0;
@@ -355,14 +406,13 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
     float medianScore = m_sortedHist[validCount / 2];
     float sharpness = (bestScore - medianScore) / (bestScore + 1.0e-5f);
 
-    if (sharpness < 0.30f) {
+    if (sharpness < 0.32f) {
         *outBpm = fallbackBpm;
         *outConfidence = 0.0f;
         *outTargetPhase = 0.0;
         return;
     }
 
-    // Parabolic sub-bin interpolation (~0.05 BPM resolution)
     auto refineBin = [&](int binIdx) -> double {
         double val = binToBpm(binIdx);
         if (binIdx > 0 && binIdx + 1 < kNumHistBins) {
@@ -389,17 +439,16 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
             m_acquireBpm = peakBpm;
             m_acquireCount = 1;
         }
-        if (m_acquireCount >= 5) { // ~1.0s consistent consensus before first lock
+        if (m_acquireCount >= 5) {
             m_isLocked = true;
             m_lockedBpm = m_acquireBpm;
         } else {
             *outBpm = currentBpmHint;
-            *outConfidence = 0.0f; // Stay in HOLD until consensus lock acquired
+            *outConfidence = 0.0f;
             *outTargetPhase = 0.0;
             return;
         }
     } else {
-        // Find strongest local histogram bin near locked anchor (+/- 3.5 BPM)
         int anchorBin = -1;
         float anchorScore = 0.0f;
         for (int b = 0; b < kNumHistBins; ++b) {
@@ -410,16 +459,13 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
         }
 
         if (std::abs(peakBpm - m_lockedBpm) <= 4.0) {
-            // Smooth micro-tracking within locked track (+/- 4 BPM ceiling)
             m_lockedBpm = m_lockedBpm * 0.85 + peakBpm * 0.15;
             m_jumpCandCount = 0;
         } else {
-            // Micro-track if current track anchor still strongly active
             if (anchorBin >= 0 && anchorScore >= bestScore * 0.65f) {
                 double localBpm = refineBin(anchorBin);
                 m_lockedBpm = m_lockedBpm * 0.88 + localBpm * 0.12;
             }
-            // Genuine track transition requires >= 48% stronger candidate sustained ~2.4s (12 ticks)
             if (bestScore > anchorScore * 1.48f) {
                 if (std::abs(peakBpm - m_jumpCandBpm) <= 2.5) {
                     ++m_jumpCandCount;
@@ -438,7 +484,7 @@ void AudioReactiveEngine::evaluateTempoFollower(int rangeMode, double currentBpm
         }
     }
 
-    // 6. Downbeat Phase Extraction from Kick/Sub Energy (multi-beat impulse cross-correlation)
+    // 6. Downbeat Phase Extraction from Kick Energy
     double lockedPeriod = samplesPerMin / m_lockedBpm;
     constexpr int kPhaseBins = 40;
     float bestPhaseScore = -1.0f;

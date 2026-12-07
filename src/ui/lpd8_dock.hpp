@@ -82,8 +82,6 @@ private slots:
     void onProgramClicked(int progIndex);
     void onOverviewClicked();
     void onBipolarToggled(bool checked);
-    void onAutoChannelToggled(bool checked);
-    void onPadSyncToggled(bool checked);
     void onTargetFilterChanged(int comboIndex);
     void onMidiSettingsClicked();
     void onAudioFollowToggled(bool checked);
@@ -132,13 +130,10 @@ private:
     QProgressBar *m_audioMeter = nullptr;
     MidiSettingsDialog *m_midiDialog = nullptr;
 
-    // Left panel: PROG 1..8 (2x4), OVERVIEW, AUTO CH, PAD SYNC
+    // Left panel: PROG 1..8 (2x4), OVERVIEW, BIPOLAR
     std::array<QPushButton *, 8> m_progBtns{};
     QPushButton *m_overviewBtn = nullptr;
-    QPushButton *m_autoChBtn = nullptr;
-    QPushButton *m_padSyncBtn = nullptr;
     QPushButton *m_bipolarBtn = nullptr;
-    QLabel *m_focusBanner = nullptr;
 
     // Global Audio Sliders below EDIT FX buttons (Beat, Bass, High)
     std::array<QSlider *, 3> m_audioSliders{};
@@ -178,8 +173,6 @@ private:
     std::array<QString, 8> m_prevPadText{};
     std::array<QString, 8> m_prevPadStyle{};
     std::array<QString, 8> m_prevEditStyle{};
-    QString m_prevBannerText{};
-    QString m_prevBannerStyle{};
     QString m_prevBpmStyle{};
 };
 

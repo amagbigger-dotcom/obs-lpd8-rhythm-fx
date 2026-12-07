@@ -50,8 +50,10 @@ public:
     float getBeatPulse() const { return m_beatPulse.load(std::memory_order_acquire); }
 
 private:
-    static constexpr uint32_t kFluxSize = 1024;   // ~10.24s at 100 Hz onset frames
-    static constexpr uint32_t kEvalWindow = 800;  // 8.0s autocorrelation window
+    static constexpr uint32_t kFftSize = 512;
+    static constexpr uint32_t kFftHop = 256;
+    static constexpr uint32_t kFluxSize = 1024;   // ~11s at ~93.75 Hz (or 86.13 Hz) STFT onset frames
+    static constexpr uint32_t kEvalWindow = 768;  // ~8.2s autocorrelation window
     static constexpr uint32_t kMaxLag = 390;      // Covers 4x harmonics down to 65 BPM
     static constexpr int kNumHistBins = 261;      // 65.0 .. 195.0 BPM in 0.5 BPM steps
 
@@ -66,29 +68,33 @@ private:
     std::atomic<float> m_highOut{0.0f};
     std::atomic<float> m_beatPulse{0.0f};
 
-    // Lock-free SPSC onset flux ring (100 Hz hop = 10ms per frame)
+    // Lock-free SPSC STFT SuperFlux onset ring (~93.75 Hz at 48kHz)
     std::array<float, kFluxSize> m_fluxRing{};
     std::array<float, kFluxSize> m_bassRing{};
     std::atomic<uint32_t> m_fluxWriteIdx{0};
-    std::atomic<double> m_fluxRateHz{100.0};
+    std::atomic<double> m_fluxRateHz{93.75};
 
-    // 4-band IIR splits on audio thread (<130Hz Kick, 130..1200Hz, 1200..5kHz, >5kHz)
+    // Precomputed 512-pt Radix-2 FFT tables (const after constructor)
+    std::array<float, kFftSize> m_hannWindow{};
+    std::array<uint16_t, kFftSize> m_bitRev{};
+    std::array<float, kFftSize / 2> m_twiddleCos{};
+    std::array<float, kFftSize / 2> m_twiddleSin{};
+
+    // Audio-thread FFT & 3-band RMS state (no locks, no allocations)
+    std::array<float, kFftSize> m_fftHistory{};
+    std::array<float, kFftSize> m_fftRe{};
+    std::array<float, kFftSize> m_fftIm{};
+    std::array<float, kFftSize / 2 + 1> m_prevLogMag{};
+    uint32_t m_fftHistPos = 0;
+    uint32_t m_hopSamples = 0;
+    uint32_t m_hopPairToggle = 0;
+    float m_pendingFlux = 0.0f;
+    float m_pendingKick = 0.0f;
+
     float m_lpSub = 0.0f;
-    float m_lpMid = 0.0f;
     float m_hpAirPrevIn = 0.0f;
     float m_hpAir = 0.0f;
     float m_bassAvg = 0.01f;
-
-    // 10ms hop accumulators on audio thread
-    double m_accSubSq = 0.0;
-    double m_accLowMidSq = 0.0;
-    double m_accHighMidSq = 0.0;
-    double m_accAirSq = 0.0;
-    uint32_t m_accSamples = 0;
-    float m_prevLogSub = 0.0f;
-    float m_prevLogLowMid = 0.0f;
-    float m_prevLogHighMid = 0.0f;
-    float m_prevLogAir = 0.0f;
 
     // Leaky Tempo Histogram & Lock State Machine (video_tick thread only)
     std::array<float, kEvalWindow> m_workOdf{};

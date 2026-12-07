@@ -836,8 +836,9 @@ void evaluateProgramParams(RhythmFilterContext *ctx,
         float gate = (1.0f - audioMix) + audioMix * audioRhythmGate;
         float finalLfo = enabled ? (rawLfo * depth * gate) : 0.0f;
         if (outLfoVals) {
-            float meterLevel = enabled ? ((bipolar ? (0.5f + 0.5f * rawLfo) : rawLfo) * depth * gate) : 0.0f;
-            (*outLfoVals)[l].store(std::clamp(meterLevel, 0.0f, 1.0f), std::memory_order_release);
+            float normWave = bipolar ? (0.5f + 0.5f * rawLfo) : rawLfo;
+            float meterLevel = enabled ? std::clamp(0.12f + 0.88f * normWave * depth * gate, 0.0f, 1.0f) : 0.0f;
+            (*outLfoVals)[l].store(meterLevel, std::memory_order_release);
         }
 
         if (!enabled || depth <= 0.0001f)
