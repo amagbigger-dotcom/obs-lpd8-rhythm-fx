@@ -829,13 +829,15 @@ void evaluateProgramParams(RhythmFilterContext *ctx,
     for (int l = 0; l < 4; ++l) {
         const auto &lfo = prog.lfos[l];
         bool enabled = lfo.enabled.load(std::memory_order_acquire);
+        bool bipolar = lfo.bipolar.load(std::memory_order_acquire);
         float depth = lfo.depth.load(std::memory_order_acquire);
         float rawLfo = lfoEngine.getValue(l);
         float audioMix = lfo.audioSyncMix.load(std::memory_order_acquire);
         float gate = (1.0f - audioMix) + audioMix * audioRhythmGate;
         float finalLfo = enabled ? (rawLfo * depth * gate) : 0.0f;
         if (outLfoVals) {
-            (*outLfoVals)[l].store(finalLfo, std::memory_order_release);
+            float meterLevel = enabled ? ((bipolar ? (0.5f + 0.5f * rawLfo) : rawLfo) * depth * gate) : 0.0f;
+            (*outLfoVals)[l].store(std::clamp(meterLevel, 0.0f, 1.0f), std::memory_order_release);
         }
 
         if (!enabled || depth <= 0.0001f)
@@ -902,7 +904,7 @@ void filterTick(void *data, float seconds)
 
     if (ctx->midiEngine.isAudioFollowEnabled() && !ctx->midiEngine.hasExternalClock()) {
         ctx->tempoFollowAccumSec += seconds;
-        if (ctx->tempoFollowAccumSec >= 0.125f) {
+        if (ctx->tempoFollowAccumSec >= 0.20f) {
             ctx->tempoFollowAccumSec = 0.0f;
             double fBpm = ctx->midiEngine.getInternalBpm();
             float fConf = 0.0f;

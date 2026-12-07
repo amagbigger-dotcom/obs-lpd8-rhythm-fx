@@ -111,7 +111,7 @@ const std::array<QColor, 4> &ModDial::lfoColors()
 
 ModDial::ModDial(QWidget *parent) : QWidget(parent)
 {
-    setFixedSize(64, 64);
+    setFixedSize(58, 58);
     setCursor(Qt::PointingHandCursor);
     setToolTip("Húzás fel/le: érték állítása | LFO Link módban: -100%..+100% modulációs arány (dupla katt: 0%)");
 }
@@ -356,18 +356,18 @@ void Lpd8Dock::setupUi()
     root->setContentsMargins(6, 5, 6, 5);
     root->setSpacing(4);
 
-    // === 1. COMPACT STUDIO HEADER BOX (zero empty stretches, tight 22px rows) ===
+    // === 1. COMPACT STUDIO HEADER BOX (25px crisp controls, no long-name width bloat) ===
     auto *topStudioBox = new QFrame(this);
     topStudioBox->setObjectName("topStudioBox");
     topStudioBox->setStyleSheet(
         "QFrame#topStudioBox { background-color: #18181d; border: 1px solid #303038; border-radius: 5px; }"
         "QFrame#topStudioBox QLabel { border: none; background: transparent; }"
-        "QFrame#topStudioBox QPushButton { padding: 1px 5px; }"
-        "QFrame#topStudioBox QComboBox { padding: 1px 5px; }"
+        "QFrame#topStudioBox QPushButton { padding: 2px 6px; }"
+        "QFrame#topStudioBox QComboBox { padding: 2px 6px; }"
     );
     auto *topBoxLayout = new QVBoxLayout(topStudioBox);
-    topBoxLayout->setContentsMargins(6, 4, 6, 4);
-    topBoxLayout->setSpacing(3);
+    topBoxLayout->setContentsMargins(7, 5, 7, 5);
+    topBoxLayout->setSpacing(4);
 
     // Row 1: Forrás | Audio | ↻ | Morph | Mentés / Betöltés
     auto *topRowA = new QHBoxLayout();
@@ -377,8 +377,10 @@ void Lpd8Dock::setupUi()
     srcLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
     topRowA->addWidget(srcLbl);
     m_targetFilterCombo = new QComboBox(topStudioBox);
-    m_targetFilterCombo->setFixedHeight(22);
-    m_targetFilterCombo->setMinimumWidth(140);
+    m_targetFilterCombo->setFixedHeight(25);
+    m_targetFilterCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_targetFilterCombo->setMinimumContentsLength(14);
+    m_targetFilterCombo->setMinimumWidth(135);
     m_targetFilterCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_targetFilterCombo->setToolTip("Melyik forráson lévő 'OBS LPD8 Rhythm FX' szűrőt vezérli a Dock és a kontroller (● = aktív jelenet)");
     connect(m_targetFilterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onTargetFilterChanged);
@@ -388,7 +390,9 @@ void Lpd8Dock::setupUi()
     audLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
     topRowA->addWidget(audLbl);
     m_audioCombo = new QComboBox(topStudioBox);
-    m_audioCombo->setFixedHeight(22);
+    m_audioCombo->setFixedHeight(25);
+    m_audioCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_audioCombo->setMinimumContentsLength(12);
     m_audioCombo->setMinimumWidth(115);
     m_audioCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_audioCombo->setToolTip("Audio forrás a Beat / Bass / High modulációhoz és az élő BPM követéshez");
@@ -396,7 +400,7 @@ void Lpd8Dock::setupUi()
     topRowA->addWidget(m_audioCombo, 2);
 
     m_refreshBtn = new QPushButton("↻", topStudioBox);
-    m_refreshBtn->setFixedSize(24, 22);
+    m_refreshBtn->setFixedSize(26, 25);
     m_refreshBtn->setToolTip("Forrás / Audio / Kamera / MIDI eszközök frissítése");
     connect(m_refreshBtn, &QPushButton::clicked, this, &Lpd8Dock::onRefreshDevicesClicked);
     topRowA->addWidget(m_refreshBtn);
@@ -405,7 +409,7 @@ void Lpd8Dock::setupUi()
     morphLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
     topRowA->addWidget(morphLbl);
     m_morphCombo = new QComboBox(topStudioBox);
-    m_morphCombo->setFixedSize(94, 22);
+    m_morphCombo->setFixedSize(96, 25);
     m_morphCombo->setToolTip("Átúszás hossza program- és effektváltáskor (1 kör = 16 step = 4 beat)");
     m_morphCombo->addItem("Azonnali (0)", 0);
     m_morphCombo->addItem("1 kör (16st)", 1);
@@ -418,13 +422,13 @@ void Lpd8Dock::setupUi()
     topRowA->addWidget(m_morphCombo);
 
     m_saveBtn = new QPushButton("MENTÉS", topStudioBox);
-    m_saveBtn->setFixedSize(54, 22);
+    m_saveBtn->setFixedSize(56, 25);
     m_saveBtn->setToolTip("Mind a 8 program + modulációk mentése JSON fájlba");
     connect(m_saveBtn, &QPushButton::clicked, this, &Lpd8Dock::onSavePresetClicked);
     topRowA->addWidget(m_saveBtn);
 
     m_loadBtn = new QPushButton("BETÖLTÉS", topStudioBox);
-    m_loadBtn->setFixedSize(62, 22);
+    m_loadBtn->setFixedSize(64, 25);
     m_loadBtn->setToolTip("8 programos JSON preset visszatöltése");
     connect(m_loadBtn, &QPushButton::clicked, this, &Lpd8Dock::onLoadPresetClicked);
     topRowA->addWidget(m_loadBtn);
@@ -438,30 +442,30 @@ void Lpd8Dock::setupUi()
     m_audioMeter = new QProgressBar(topStudioBox);
     m_audioMeter->setRange(0, 100);
     m_audioMeter->setTextVisible(false);
-    m_audioMeter->setFixedSize(42, 8);
+    m_audioMeter->setFixedSize(40, 10);
     topRowB->addWidget(m_audioMeter);
 
     m_bpmLabel = new QLabel("120.0 BPM (INT)", topStudioBox);
-    m_bpmLabel->setFixedSize(134, 22);
+    m_bpmLabel->setFixedSize(134, 25);
     m_bpmLabel->setStyleSheet("font-weight: bold; color: #facc15; padding: 0 2px;");
     topRowB->addWidget(m_bpmLabel);
 
     m_tapBtn = new QPushButton("TAP", topStudioBox);
-    m_tapBtn->setFixedSize(36, 22);
+    m_tapBtn->setFixedSize(38, 25);
     m_tapBtn->setToolTip("Manuális tempó megadás (nagy műfajváltásnál pl. 125 → 180 BPM-re azonnal átállítja a Follow-t is)");
     connect(m_tapBtn, &QPushButton::clicked, this, &Lpd8Dock::onTapTempoClicked);
     topRowB->addWidget(m_tapBtn);
 
     m_followBtn = new QPushButton("FOLLOW", topStudioBox);
     m_followBtn->setCheckable(true);
-    m_followBtn->setFixedSize(56, 22);
+    m_followBtn->setFixedSize(58, 25);
     m_followBtn->setStyleSheet("QPushButton:checked { background-color: #0891b2; border-color: #22d3ee; color: #ffffff; }");
     m_followBtn->setToolTip("Élő Audio BPM követő (BTrack + Tempo Histogram): automatikusan leköveti a választott Audio forrás tempóját");
     connect(m_followBtn, &QPushButton::toggled, this, &Lpd8Dock::onAudioFollowToggled);
     topRowB->addWidget(m_followBtn);
 
     m_bpmRangeCombo = new QComboBox(topStudioBox);
-    m_bpmRangeCombo->setFixedSize(112, 22);
+    m_bpmRangeCombo->setFixedSize(112, 25);
     m_bpmRangeCombo->setToolTip("Audio Follow BPM tartomány (véd a dupla/fele tempó tévesztéstől; nagy ugrásnál nyomj TAP-ot)");
     m_bpmRangeCombo->addItem("70–160 (House)", 0);
     m_bpmRangeCombo->addItem("115–195 (DnB)", 1);
@@ -470,21 +474,21 @@ void Lpd8Dock::setupUi()
     topRowB->addWidget(m_bpmRangeCombo);
 
     m_midiSettingsBtn = new QPushButton("⚙ MIDI", topStudioBox);
-    m_midiSettingsBtn->setFixedSize(62, 22);
+    m_midiSettingsBtn->setFixedSize(64, 25);
     m_midiSettingsBtn->setToolTip("MIDI Beállítások & Kontroller Kiosztás (In/Out/Clock portok, CC/Pad Learn tábla, Profil mentés/betöltés)");
     connect(m_midiSettingsBtn, &QPushButton::clicked, this, &Lpd8Dock::onMidiSettingsClicked);
     topRowB->addWidget(m_midiSettingsBtn);
 
     m_learnBtn = new QPushButton("MIDI LEARN", topStudioBox);
     m_learnBtn->setCheckable(true);
-    m_learnBtn->setFixedSize(78, 22);
+    m_learnBtn->setFixedSize(80, 25);
     m_learnBtn->setStyleSheet("QPushButton:checked { background-color: #eab308; color: #000000; border-color: #fde047; }");
     connect(m_learnBtn, &QPushButton::toggled, this, &Lpd8Dock::onMidiLearnToggled);
     topRowB->addWidget(m_learnBtn);
 
     m_lastMidiLabel = new QLabel("MIDI: --", topStudioBox);
-    m_lastMidiLabel->setFixedHeight(22);
-    m_lastMidiLabel->setMinimumWidth(110);
+    m_lastMidiLabel->setFixedHeight(25);
+    m_lastMidiLabel->setMinimumWidth(100);
     m_lastMidiLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_lastMidiLabel->setStyleSheet("background-color: #111114; border: 1px solid #27272a; border-radius: 3px; color: #a1a1aa; font-size: 10px; padding: 0 6px;");
     topRowB->addWidget(m_lastMidiLabel, 1);
@@ -499,8 +503,10 @@ void Lpd8Dock::setupUi()
     camLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
     camBar->addWidget(camLbl);
     m_camCombo = new QComboBox(topStudioBox);
-    m_camCombo->setFixedHeight(22);
-    m_camCombo->setMinimumWidth(145);
+    m_camCombo->setFixedHeight(25);
+    m_camCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_camCombo->setMinimumContentsLength(14);
+    m_camCombo->setMinimumWidth(135);
     m_camCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_camCombo->setToolTip("OBS videóforrás / kamera kiválasztása a keveréshez");
     connect(m_camCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Lpd8Dock::onCameraSourceChanged);
@@ -508,7 +514,7 @@ void Lpd8Dock::setupUi()
 
     m_camEnableBtn = new QPushButton("CAM KI", topStudioBox);
     m_camEnableBtn->setCheckable(true);
-    m_camEnableBtn->setFixedSize(64, 22);
+    m_camEnableBtn->setFixedSize(66, 25);
     m_camEnableBtn->setStyleSheet("QPushButton:checked { background-color: #16a34a; border-color: #4ade80; color: #ffffff; }");
     m_camEnableBtn->setToolTip("Kamera / másodlagos kép keverésének be- és kikapcsolása");
     connect(m_camEnableBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraEnabledToggled);
@@ -518,7 +524,7 @@ void Lpd8Dock::setupUi()
     blendLbl->setStyleSheet("color: #a1a1aa; font-weight: bold;");
     camBar->addWidget(blendLbl);
     m_camBlendCombo = new QComboBox(topStudioBox);
-    m_camBlendCombo->setFixedSize(134, 22);
+    m_camBlendCombo->setFixedSize(134, 25);
     m_camBlendCombo->addItem("Normál", 0);
     m_camBlendCombo->addItem("Szendvics (Add)", 1);
     m_camBlendCombo->addItem("Screen (Szitázás)", 2);
@@ -536,20 +542,20 @@ void Lpd8Dock::setupUi()
     m_camMixSlider = new QSlider(Qt::Horizontal, topStudioBox);
     m_camMixSlider->setRange(0, 100);
     m_camMixSlider->setValue(50);
-    m_camMixSlider->setMinimumWidth(75);
+    m_camMixSlider->setMinimumWidth(70);
     m_camMixSlider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_camMixSlider->setToolTip("Kamera keverési arány (0%..100%)");
     connect(m_camMixSlider, &QSlider::valueChanged, this, &Lpd8Dock::onCameraMixChanged);
     camBar->addWidget(m_camMixSlider, 1);
 
     m_camMixLabel = new QLabel("50%", topStudioBox);
-    m_camMixLabel->setFixedSize(32, 22);
+    m_camMixLabel->setFixedSize(32, 25);
     m_camMixLabel->setStyleSheet("color: #38bdf8; font-weight: bold;");
     camBar->addWidget(m_camMixLabel);
 
     m_camPreFxBtn = new QPushButton("FX: Csak Forrás", topStudioBox);
     m_camPreFxBtn->setCheckable(true);
-    m_camPreFxBtn->setFixedSize(112, 22);
+    m_camPreFxBtn->setFixedSize(114, 25);
     m_camPreFxBtn->setStyleSheet("QPushButton:checked { background-color: #d97706; border-color: #fbbf24; color: #000000; }");
     m_camPreFxBtn->setToolTip("KI: az effektek csak a fő forrásra hatnak (kamera tiszta marad).\nBE: az effektek a kameraképre is hatnak a forrással együtt.");
     connect(m_camPreFxBtn, &QPushButton::toggled, this, &Lpd8Dock::onCameraPreFxToggled);
@@ -581,8 +587,8 @@ void Lpd8Dock::setupUi()
     auto *chassis = new QFrame(this);
     chassis->setStyleSheet("QFrame { background-color: #1c1c21; border: 1px solid #3f3f46; border-radius: 6px; }");
     auto *hwLayout = new QHBoxLayout(chassis);
-    hwLayout->setContentsMargins(10, 10, 10, 10);
-    hwLayout->setSpacing(14);
+    hwLayout->setContentsMargins(8, 8, 8, 8);
+    hwLayout->setSpacing(10);
 
     // --- Left: PROG 1..8 (2x4) + OVERVIEW + AUTO CH + PAD SYNC ---
     auto *leftCol = new QVBoxLayout();
@@ -648,7 +654,7 @@ void Lpd8Dock::setupUi()
 
     // --- Center: 2x4 Pads ---
     auto *padGrid = new QGridLayout();
-    padGrid->setSpacing(8);
+    padGrid->setSpacing(6);
     const auto &allEffects = filter::EffectRegistry::allEffects();
 
     for (int col = 0; col < 4; ++col) {
@@ -666,7 +672,7 @@ void Lpd8Dock::setupUi()
         topCell->addWidget(m_lfoMeters[col]);
 
         m_pads[topIdx] = new QPushButton(QString("PAD %1\nLFO %2").arg(topIdx + 1).arg(col + 1), this);
-        m_pads[topIdx]->setFixedSize(112, 54);
+        m_pads[topIdx]->setFixedSize(104, 48);
         m_pads[topIdx]->setToolTip("Rövid kattintás: LFO Ki/Be | Hosszan nyomva: 8 potméter LFO módba");
         connect(m_pads[topIdx], &QPushButton::pressed, this, [this, topIdx]() { onPadPressed(topIdx); });
         connect(m_pads[topIdx], &QPushButton::released, this, [this, topIdx]() { onPadReleased(topIdx); });
@@ -676,13 +682,13 @@ void Lpd8Dock::setupUi()
         auto *lfoBtnRow = new QHBoxLayout();
         lfoBtnRow->setSpacing(3);
         m_editBtns[topIdx] = new QPushButton("EDIT", this);
-        m_editBtns[topIdx]->setFixedHeight(22);
+        m_editBtns[topIdx]->setFixedHeight(21);
         m_editBtns[topIdx]->setStyleSheet("font-size: 9px; padding: 1px;");
         connect(m_editBtns[topIdx], &QPushButton::clicked, this, [this, topIdx]() { onFocusButtonClicked(topIdx); });
 
         m_linkBtns[col] = new QPushButton("⊕ LINK", this);
         m_linkBtns[col]->setCheckable(true);
-        m_linkBtns[col]->setFixedHeight(22);
+        m_linkBtns[col]->setFixedHeight(21);
         m_linkBtns[col]->setToolTip("Kapcsold be, majd húzd fel/le az Effekt potmétereit (-100%..+100%) az LFO ráhelyezéséhez!");
         m_linkBtns[col]->setStyleSheet(
             QString("QPushButton { font-size: 9px; padding: 1px; color: %1; border-color: %1; }"
@@ -701,14 +707,14 @@ void Lpd8Dock::setupUi()
         botCell->setSpacing(3);
 
         m_pads[botIdx] = new QPushButton(QString("PAD %1\nFX %2").arg(botIdx + 1).arg(col + 1), this);
-        m_pads[botIdx]->setFixedSize(112, 54);
+        m_pads[botIdx]->setFixedSize(104, 48);
         m_pads[botIdx]->setToolTip("Rövid kattintás: Effekt Ki/Be | Hosszan nyomva: 8 potméter Effekt módba");
         connect(m_pads[botIdx], &QPushButton::pressed, this, [this, botIdx]() { onPadPressed(botIdx); });
         connect(m_pads[botIdx], &QPushButton::released, this, [this, botIdx]() { onPadReleased(botIdx); });
         botCell->addWidget(m_pads[botIdx]);
 
         m_effectCombos[col] = new QComboBox(this);
-        m_effectCombos[col]->setFixedWidth(112);
+        m_effectCombos[col]->setFixedWidth(104);
         m_effectCombos[col]->setStyleSheet("font-size: 10px;");
         for (const auto &eff : allEffects) {
             m_effectCombos[col]->addItem(QString::fromUtf8(eff.displayName), eff.id);
@@ -718,7 +724,7 @@ void Lpd8Dock::setupUi()
         botCell->addWidget(m_effectCombos[col]);
 
         m_editBtns[botIdx] = new QPushButton(QString("EDIT FX %1").arg(col + 1), this);
-        m_editBtns[botIdx]->setFixedHeight(22);
+        m_editBtns[botIdx]->setFixedHeight(21);
         m_editBtns[botIdx]->setStyleSheet("font-size: 9px; padding: 1px;");
         connect(m_editBtns[botIdx], &QPushButton::clicked, this, [this, botIdx]() { onFocusButtonClicked(botIdx); });
         botCell->addWidget(m_editBtns[botIdx]);
@@ -766,7 +772,7 @@ void Lpd8Dock::setupUi()
 
     // --- Right: 2x4 Custom ModDials K1..K8 ---
     auto *knobGrid = new QGridLayout();
-    knobGrid->setSpacing(8);
+    knobGrid->setSpacing(6);
     for (int row = 0; row < 2; ++row) {
         for (int col = 0; col < 4; ++col) {
             int kIdx = row * 4 + col;
@@ -781,12 +787,12 @@ void Lpd8Dock::setupUi()
 
             m_knobLabels[kIdx] = new QLabel(QString("K%1").arg(kIdx + 1), this);
             m_knobLabels[kIdx]->setAlignment(Qt::AlignCenter);
-            m_knobLabels[kIdx]->setFixedWidth(78);
+            m_knobLabels[kIdx]->setFixedWidth(72);
             m_knobLabels[kIdx]->setStyleSheet("border: none; font-size: 10px; font-weight: bold; color: #d4d4d8;");
 
             m_knobValues[kIdx] = new QLabel("0%", this);
             m_knobValues[kIdx]->setAlignment(Qt::AlignCenter);
-            m_knobValues[kIdx]->setFixedWidth(78);
+            m_knobValues[kIdx]->setFixedWidth(72);
             m_knobValues[kIdx]->setStyleSheet("border: none; font-size: 10px; color: #38bdf8;");
 
             cell->addWidget(m_knobs[kIdx], 0, Qt::AlignCenter);
@@ -797,6 +803,8 @@ void Lpd8Dock::setupUi()
     }
     hwLayout->addLayout(knobGrid);
 
+    topStudioBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    chassis->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     root->addWidget(chassis);
 }
 
@@ -1446,7 +1454,7 @@ void Lpd8Dock::onSyncTimer()
 
     m_audioMeter->setValue(std::clamp(qRound((ctx->audioEngine.getBeatPulse() + ctx->audioEngine.getBass()) * 55.0f), 0, 100));
     for (int l = 0; l < 4; ++l) {
-        float lv = std::abs(ctx->evaluatedLfoValues[l].load(std::memory_order_acquire));
+        float lv = ctx->evaluatedLfoValues[l].load(std::memory_order_acquire);
         m_lfoMeters[l]->setValue(std::clamp(qRound(lv * 100.0f), 0, 100));
     }
 

@@ -256,3 +256,9 @@
   - Folyamatos Leaky Tempo Histogram + **Anchor Hiszterézis Zár** (egy számon belül nem ugrálhat ki `±4.5 BPM`-nél jobban zajra, és kiállásoknál/csendben **`HOLD`** módban megtartja a zárolt BPM-et; `TAP` gombbal azonnali újra-horgonyzás).
 - **Kompakt Studio Fejléc (`lpd8_dock.cpp`):**
   - A dupla keret és üres nyújtások megszüntetve: egyetlen kompakt `topStudioBox` 3 db szoros `22px`-es sorral, kitöltő `Expanding` listákkal/csúszkával és élő `MIDI` státusz-kapszulával.
+
+## [v0.12.1-alpha] - 2026-12-07
+- **Sárga LFO 4 visszajelzés javítása (`rhythm_filter.cpp`, `lpd8_dock.cpp`):** A bipoláris LFO-k (főleg az alapértelmezett `Square` LFO 4) szintmérője `std::abs(...)` miatt konstans `50%`-on állt; most valódi unipoláris kitérést (`0.5 + 0.5 * rawLfo`) mutat, így a sárga LFO 4 sáv tisztán villog ütemre.
+- **BPM Follower szigorú Acquisition & Lock állapotgép (`audio_reactive.hpp/.cpp`):**
+  - 100 Hz `[0.25, 0.50, 0.25]` simított onset burkoló (`8.0s` ablak) a mikroidőzítési tű-zaj megszüntetésére, torzítatlan hisztogram (`alpha = 0.07`, ~2.9s állandó), dupla/fele oktáv-őrszem és szigorú lock (`±2.5 BPM` 1 mp konszenzus az első lockhoz, max `±4 BPM` mikrokövetés, és `1.48×` fölény `2.4s`-on át zeneváltáshoz).
+- **Panel arányok javítása (`lpd8_dock.cpp`):** `AdjustToMinimumContentsLengthWithIcon` a `Forrás` / `Audio` / `Kamera` listákra (hogy a hosszú nevek ne feszítsék szét az alsó panelt), szellősebb `25px`-es felső gombok, illetve tömörített pad/poti chassi (`104×48` pad, `58×58` ModDial).

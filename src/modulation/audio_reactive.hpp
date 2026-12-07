@@ -50,9 +50,9 @@ public:
     float getBeatPulse() const { return m_beatPulse.load(std::memory_order_acquire); }
 
 private:
-    static constexpr uint32_t kFluxSize = 2048; // ~10.24s at 200 Hz onset frames
-    static constexpr uint32_t kEvalWindow = 1600; // 8.0s autocorrelation window
-    static constexpr uint32_t kMaxLag = 760;      // Covers 4x harmonics down to 65 BPM
+    static constexpr uint32_t kFluxSize = 1024;   // ~10.24s at 100 Hz onset frames
+    static constexpr uint32_t kEvalWindow = 800;  // 8.0s autocorrelation window
+    static constexpr uint32_t kMaxLag = 390;      // Covers 4x harmonics down to 65 BPM
     static constexpr int kNumHistBins = 261;      // 65.0 .. 195.0 BPM in 0.5 BPM steps
 
     std::atomic<float> m_sensitivity{1.5f};
@@ -66,20 +66,20 @@ private:
     std::atomic<float> m_highOut{0.0f};
     std::atomic<float> m_beatPulse{0.0f};
 
-    // Lock-free SPSC onset flux ring (200 Hz hop = 5ms per frame)
+    // Lock-free SPSC onset flux ring (100 Hz hop = 10ms per frame)
     std::array<float, kFluxSize> m_fluxRing{};
     std::array<float, kFluxSize> m_bassRing{};
     std::atomic<uint32_t> m_fluxWriteIdx{0};
-    std::atomic<double> m_fluxRateHz{200.0};
+    std::atomic<double> m_fluxRateHz{100.0};
 
-    // 4-band IIR splits on audio thread (<120Hz Kick, 120..1200Hz, 1200..5kHz, >5kHz)
+    // 4-band IIR splits on audio thread (<130Hz Kick, 130..1200Hz, 1200..5kHz, >5kHz)
     float m_lpSub = 0.0f;
     float m_lpMid = 0.0f;
     float m_hpAirPrevIn = 0.0f;
     float m_hpAir = 0.0f;
     float m_bassAvg = 0.01f;
 
-    // 5ms hop accumulators on audio thread
+    // 10ms hop accumulators on audio thread
     double m_accSubSq = 0.0;
     double m_accLowMidSq = 0.0;
     double m_accHighMidSq = 0.0;
@@ -90,13 +90,17 @@ private:
     float m_prevLogHighMid = 0.0f;
     float m_prevLogAir = 0.0f;
 
-    // Leaky Tempo Histogram & Hysteresis state (video_tick thread only)
+    // Leaky Tempo Histogram & Lock State Machine (video_tick thread only)
     std::array<float, kEvalWindow> m_workOdf{};
+    std::array<float, kEvalWindow> m_workRaw{};
     std::array<float, kEvalWindow> m_workBass{};
     std::array<float, kMaxLag + 1> m_workAcf{};
     std::array<float, kNumHistBins> m_tempoHist{};
     std::array<float, kNumHistBins> m_sortedHist{};
-    double m_histLockedBpm = 0.0;
+    bool m_isLocked = false;
+    double m_lockedBpm = 0.0;
+    double m_acquireBpm = 0.0;
+    int m_acquireCount = 0;
     int m_lastRangeMode = -1;
     double m_jumpCandBpm = 0.0;
     int m_jumpCandCount = 0;

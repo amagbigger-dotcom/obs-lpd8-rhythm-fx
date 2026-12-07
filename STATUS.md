@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.12.0-alpha` (BTrack-alapú sztereó 4-sávos Tempo Histogram BPM Follower hiszterézis-zárással + `HOLD`/Break védelem, kompakt 3x22px-es felső studio sáv üres hézagok nélkül)
+- **Verzió:** `v0.12.1-alpha` (Javított sárga LFO 4 visszajelzés, 100 Hz simított BTrack + Lock Állapotgép stabil BPM Follower, hosszú forrásnevekre nem táguló kompakt Dock méret)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
