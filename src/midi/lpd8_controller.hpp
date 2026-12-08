@@ -145,7 +145,7 @@ private:
     MidiMapping m_mapping;
     std::atomic<int> m_activeProgram{0};
     std::atomic<int> m_focusTarget{static_cast<int>(FocusTarget::Slot1)};
-    std::atomic<bool> m_autoChannelSwitch{true};
+    std::atomic<bool> m_autoChannelSwitch{false};
     std::atomic<bool> m_padSyncMode{false};
     std::atomic<bool> m_ccFocusMode{false};
     std::atomic<float> m_globalAudioBeat{0.0f};

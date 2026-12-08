@@ -533,7 +533,7 @@ void MidiSettingsDialog::onLoadProfile()
     if (!doc.isObject()) return;
 
     QJsonObject root = doc.object();
-    if (root.contains("autoChSwitch")) ctx->lpd8.setAutoChannelSwitch(root["autoChSwitch"].toBool(true));
+    if (root.contains("autoChSwitch")) ctx->lpd8.setAutoChannelSwitch(root["autoChSwitch"].toBool(false));
     if (root.contains("padSyncMode")) ctx->lpd8.setPadSyncMode(root["padSyncMode"].toBool(false));
     if (root.contains("ccFocusMode")) ctx->lpd8.setCcFocusMode(root["ccFocusMode"].toBool(false));
 
@@ -603,7 +603,7 @@ void MidiSettingsDialog::onResetFactory()
 {
     if (auto *ctx = filter::getActiveFilterContext()) {
         ctx->lpd8.resetMappingToDefaults();
-        ctx->lpd8.setAutoChannelSwitch(true);
+        ctx->lpd8.setAutoChannelSwitch(false);
         ctx->lpd8.setPadSyncMode(false);
         ctx->lpd8.setCcFocusMode(false);
         filter::saveFilterSettings(ctx);

@@ -280,3 +280,7 @@
   - Elkészült 20 önálló Techno preset variáns (`13_industrial_schranz_hammer.json` .. `32_live_dj_set_starter_versatile.json`) az `obs-lpd8-rhythm-fx` v0.13 funkciókra hangolva.
   - Hozzáadva a natív .NET WinForms telepítő (`installer/SetupMain.cs`, `installer/app.manifest`, `installer/build_installer.ps1`), amely beágyazza a DLL-t, a GPU shadert (`rhythm_fx_chain.effect`) és a preset csomagot (`OBS-LPD8-Rhythm-FX-v0.13.1-Setup.exe`).
   - A GitHub Actions CI (`build.yml`) lefordítja a telepítő `.exe`-t, és beleteszi az `obs-lpd8-rhythm-fx-windows-x64.zip` archívumba, valamint közvetlenül is feltölti a `latest` Release-be.
+
+## [v0.13.2-alpha] - 2026-12-08
+- **`NOTE` Pad P1-visszaugrás kritikus javítása (`lpd8_controller.hpp`, `rhythm_filter.cpp`, `midi_settings_dialog.cpp`):**
+  - Alapértelmezés szerint kikapcsolva az `m_autoChannelSwitch` (`AUTO CH`, `settings_version = 10` migrációval) és a gyári visszaállításban is `false` lett. Korábban amikor a felhasználó `PROG CHNG` módban átváltott pl. `P7`-re, majd visszakapcsolt `NOTE` módba és megnyomott egy padot (Ch 2 = `progChannel[0]`), az `AUTO CH` azonnal visszaugrott `P1`-re. Most a `PROG CHNG` (`P1–P8`) és a `NOTE` / `CC` módváltás teljes egészében megtartja az aktív programot.

@@ -304,7 +304,7 @@ void saveProgramToSettings(const RhythmFilterContext *ctx, obs_data_t *settings)
     obs_data_set_bool(settings, "audio_follow", ctx->midiEngine.isAudioFollowEnabled());
     obs_data_set_int(settings, "audio_bpm_range", ctx->midiEngine.getAudioFollowRange());
     obs_data_set_int(settings, "active_program", ctx->lpd8.getActiveProgram());
-    obs_data_set_int(settings, "settings_version", 9);
+    obs_data_set_int(settings, "settings_version", 10);
     obs_data_set_bool(settings, "auto_ch_switch", ctx->lpd8.isAutoChannelSwitch());
     obs_data_set_bool(settings, "pad_sync_mode", ctx->lpd8.isPadSyncMode());
     obs_data_set_bool(settings, "cc_focus_mode", ctx->lpd8.isCcFocusMode());
@@ -407,8 +407,8 @@ void loadProgramsFromSettings(RhythmFilterContext *ctx, obs_data_t *settings)
     }
 
     ctx->lpd8.setActiveProgram(static_cast<int>(obs_data_get_int(settings, "active_program")));
-    if (cfgVer < 3) {
-        ctx->lpd8.setAutoChannelSwitch(true);
+    if (cfgVer < 10) {
+        ctx->lpd8.setAutoChannelSwitch(false);
     } else {
         ctx->lpd8.setAutoChannelSwitch(obs_data_get_bool(settings, "auto_ch_switch"));
     }
@@ -1423,8 +1423,8 @@ void filterDefaults(obs_data_t *settings)
     obs_data_set_default_bool(settings, "audio_follow", false);
     obs_data_set_default_int(settings, "audio_bpm_range", 0);
     obs_data_set_default_int(settings, "active_program", 0);
-    obs_data_set_default_int(settings, "settings_version", 9);
-    obs_data_set_default_bool(settings, "auto_ch_switch", true);
+    obs_data_set_default_int(settings, "settings_version", 10);
+    obs_data_set_default_bool(settings, "auto_ch_switch", false);
     obs_data_set_default_bool(settings, "pad_sync_mode", false);
     obs_data_set_default_bool(settings, "cc_focus_mode", false);
     obs_data_set_default_double(settings, "global_audio_beat", 0.0);

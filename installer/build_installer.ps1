@@ -9,7 +9,7 @@ $distDir = Join-Path $repoRoot "dist"
 $workDir = Join-Path $repoRoot "build\installer_tmp"
 $stagingDir = Join-Path $workDir "staging"
 $payloadZip = Join-Path $workDir "payload.zip"
-$outExe = Join-Path $distDir "OBS-LPD8-Rhythm-FX-v0.13.1-Setup.exe"
+$outExe = Join-Path $distDir "OBS-LPD8-Rhythm-FX-v0.13.2-Setup.exe"
 
 New-Item -ItemType Directory -Force -Path $distDir, $workDir | Out-Null
 Remove-Item (Join-Path $distDir "staging") -Recurse -Force -ErrorAction SilentlyContinue

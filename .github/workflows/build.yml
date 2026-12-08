@@ -135,5 +135,5 @@ jobs:
           name: Latest Build
           files: |
             obs-lpd8-rhythm-fx-windows-x64.zip
-            dist/OBS-LPD8-Rhythm-FX-v0.13.1-Setup.exe
+            dist/OBS-LPD8-Rhythm-FX-v0.13.2-Setup.exe
           prerelease: true

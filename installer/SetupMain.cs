@@ -10,11 +10,11 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("OBS LPD8 Rhythm FX v0.13.1 Telepítő")]
+[assembly: AssemblyTitle("OBS LPD8 Rhythm FX v0.13.2 Telepítő")]
 [assembly: AssemblyDescription("OBS Studio Akai LPD8 mk2 Rhythm FX plugin + Techno preset csomag telepítő")]
 [assembly: AssemblyProduct("OBS LPD8 Rhythm FX")]
-[assembly: AssemblyVersion("0.13.1.0")]
-[assembly: AssemblyFileVersion("0.13.1.0")]
+[assembly: AssemblyVersion("0.13.2.0")]
+[assembly: AssemblyFileVersion("0.13.2.0")]
 
 namespace ObsLpd8Setup
 {
@@ -41,7 +41,7 @@ namespace ObsLpd8Setup
 
         public SetupForm()
         {
-            Text = "OBS LPD8 Rhythm FX v0.13.1 — Telepítő";
+            Text = "OBS LPD8 Rhythm FX v0.13.2 — Telepítő";
             Size = new Size(620, 500);
             MinimumSize = new Size(560, 460);
             StartPosition = FormStartPosition.CenterScreen;
@@ -67,7 +67,7 @@ namespace ObsLpd8Setup
             };
             var title = new Label
             {
-                Text = "AKAI LPD8 mk2 — RHYTHM FX v0.13.1",
+                Text = "AKAI LPD8 mk2 — RHYTHM FX v0.13.2",
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 ForeColor = AccentOrange,
                 AutoSize = true,

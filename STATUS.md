@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.13.1-alpha` (Önálló Windows `.exe` telepítő + 20 új Techno preset csomag `13–32` integrálva a GitHub Actions Release zip-be is)
+- **Verzió:** `v0.13.2-alpha` (Alapértelmezett `AUTO CH` kikapcsolva (`settings_version = 10`), hogy a `PROG CHNG` programváltás utáni `NOTE` pad-nyomás ne ugorjon vissza `P1`-re; 20 Techno preset + Windows Setup EXE)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok
