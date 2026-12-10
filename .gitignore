@@ -17,6 +17,8 @@ Makefile
 # Compiled binaries & debug symbols
 *.dll
 *.exe
+!OBS-LPD8-Rhythm-FX-*.exe
+!obs-plugins/64bit/obs-lpd8-rhythm-fx.dll
 *.lib
 *.exp
 *.pdb

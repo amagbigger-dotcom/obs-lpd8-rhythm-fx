@@ -244,10 +244,42 @@ namespace ObsLpd8Setup
                 catch { }
             }
 
+            string[] uninstallKeys = {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OBS Studio",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\OBS Studio"
+            };
+            foreach (string uk in uninstallKeys)
+            {
+                try
+                {
+                    using (var key = Registry.LocalMachine.OpenSubKey(uk))
+                    {
+                        if (key != null)
+                        {
+                            var loc = key.GetValue("InstallLocation") as string;
+                            if (!string.IsNullOrWhiteSpace(loc) && Directory.Exists(loc))
+                                return loc.TrimEnd('\\', '/');
+                            var uninst = key.GetValue("UninstallString") as string;
+                            if (!string.IsNullOrWhiteSpace(uninst))
+                            {
+                                string cleaned = uninst.Trim().Trim('"');
+                                string parent = Path.GetDirectoryName(cleaned);
+                                if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                                    return parent;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
             string[] candidates = {
                 @"C:\Program Files\obs-studio",
                 @"C:\Program Files (x86)\obs-studio",
-                @"D:\Program Files\obs-studio"
+                @"D:\Program Files\obs-studio",
+                @"E:\Program Files\obs-studio",
+                @"C:\Program Files (x86)\Steam\steamapps\common\OBS Studio",
+                @"D:\SteamLibrary\steamapps\common\OBS Studio"
             };
             foreach (var c in candidates)
             {
@@ -278,15 +310,30 @@ namespace ObsLpd8Setup
             _logBox.AppendText(line + Environment.NewLine);
         }
 
+        private static List<Process> GetRunningObsProcesses()
+        {
+            var list = new List<Process>();
+            foreach (var name in new[] { "obs64", "obs32", "obs" })
+            {
+                try { list.AddRange(Process.GetProcessesByName(name)); } catch { }
+            }
+            return list;
+        }
+
         private bool EnsureObsClosed(bool installingDll)
         {
             if (!installingDll) return true;
 
-            while (Process.GetProcessesByName("obs64").Length > 0)
+            while (true)
             {
+                var procs = GetRunningObsProcesses();
+                if (procs.Count == 0) break;
+
                 var res = MessageBox.Show(
                     "Az OBS Studio jelenleg fut, ezért az obs-lpd8-rhythm-fx.dll fájl zárolva van.\n\n" +
-                    "Kérlek zárd be az OBS Studio-t, majd kattints az 'Újra' gombra (vagy válaszd az 'Igen'-t az automatikus bezáráshoz).",
+                    "• Igen: OBS Studio automatikus bezárása és folytatás\n" +
+                    "• Nem: Újraellenőrzés (ha kézzel bezártad)\n" +
+                    "• Mégse: Telepítés megszakítása",
                     "OBS Studio fut",
                     MessageBoxButtons.YesNoCancel,
                     MessageBoxIcon.Warning);
@@ -294,7 +341,7 @@ namespace ObsLpd8Setup
                 if (res == DialogResult.Cancel) return false;
                 if (res == DialogResult.Yes)
                 {
-                    foreach (var p in Process.GetProcessesByName("obs64"))
+                    foreach (var p in procs)
                     {
                         try
                         {
@@ -363,6 +410,12 @@ namespace ObsLpd8Setup
                     string destPath = Path.Combine(targetDir, relPath);
                     string dir = Path.GetDirectoryName(destPath);
                     if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    if (File.Exists(destPath))
+                    {
+                        var attrs = File.GetAttributes(destPath);
+                        if ((attrs & FileAttributes.ReadOnly) != 0)
+                            File.SetAttributes(destPath, attrs & ~FileAttributes.ReadOnly);
+                    }
 
                     entry.ExtractToFile(destPath, true);
                     copied++;
@@ -380,6 +433,17 @@ namespace ObsLpd8Setup
             {
                 MessageBox.Show("Adj meg egy érvényes OBS Studio mappát!", "Hiányzó útvonal", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
+            }
+
+            if (!Directory.Exists(Path.Combine(targetDir, "obs-plugins")) &&
+                !Directory.Exists(Path.Combine(targetDir, "bin")))
+            {
+                var confirm = MessageBox.Show(
+                    string.Format("A megadott mappában nem látszik OBS Studio telepítés:\n{0}\n\nBiztosan ide szeretnéd telepíteni a fájlokat?", targetDir),
+                    "OBS mappa megerősítés",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (confirm != DialogResult.Yes) return;
             }
 
             bool incCore = _chkCore.Checked;
@@ -411,11 +475,17 @@ namespace ObsLpd8Setup
                     AppendLog,
                     (cur, tot) =>
                     {
-                        BeginInvoke((Action)(() =>
+                        if (!IsDisposed && IsHandleCreated)
                         {
-                            _progress.Maximum = Math.Max(1, tot);
-                            _progress.Value = Math.Min(tot, cur);
-                        }));
+                            BeginInvoke((Action)(() =>
+                            {
+                                if (!IsDisposed)
+                                {
+                                    _progress.Maximum = Math.Max(1, tot);
+                                    _progress.Value = Math.Min(tot, cur);
+                                }
+                            }));
+                        }
                     }));
 
                 _statusLabel.Text = string.Format("Kész! {0} fájl sikeresen telepítve.", count);

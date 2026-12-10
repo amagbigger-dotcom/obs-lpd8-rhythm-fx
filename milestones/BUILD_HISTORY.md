@@ -284,3 +284,6 @@
 ## [v0.13.2-alpha] - 2026-12-08
 - **`NOTE` Pad P1-visszaugrás kritikus javítása (`lpd8_controller.hpp`, `rhythm_filter.cpp`, `midi_settings_dialog.cpp`):**
   - Alapértelmezés szerint kikapcsolva az `m_autoChannelSwitch` (`AUTO CH`, `settings_version = 10` migrációval) és a gyári visszaállításban is `false` lett. Korábban amikor a felhasználó `PROG CHNG` módban átváltott pl. `P7`-re, majd visszakapcsolt `NOTE` módba és megnyomott egy padot (Ch 2 = `progChannel[0]`), az `AUTO CH` azonnal visszaugrott `P1`-re. Most a `PROG CHNG` (`P1–P8`) és a `NOTE` / `CC` módváltás teljes egészében megtartja az aktív programot.
+- **Telepítő javítása és beemelése a repó gyökerébe (`installer/SetupMain.cs`, `.gitignore`, `README.md`):**
+  - Javítva az `OBS Studio fut` dialógus gombkezelése (`obs64` / `obs32` / `obs`), bővítve az OBS útvonalkeresés (Registry `Uninstall`, Steam, több meghajtó), hozzáadva a read-only fájlattribútum-kezelés és célmappa-ellenőrzés.
+  - A `OBS-LPD8-Rhythm-FX-v0.13.2-Setup.exe` és `obs-plugins/64bit/obs-lpd8-rhythm-fx.dll` közvetlenül is commitolva a `main` ágba, így a GitHub `<> Code → Download ZIP` csomagból letöltve is rögtön benne van mindkettő.

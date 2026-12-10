@@ -1,7 +1,7 @@
 # STATUS.md — Projekt Állapotkövetés
 
 ## Aktuális Sprint / Fókusz
-- **Verzió:** `v0.13.2-alpha` (Alapértelmezett `AUTO CH` kikapcsolva (`settings_version = 10`), hogy a `PROG CHNG` programváltás utáni `NOTE` pad-nyomás ne ugorjon vissza `P1`-re; 20 Techno preset + Windows Setup EXE)
+- **Verzió:** `v0.13.2-alpha` (Alapértelmezett `AUTO CH` kikapcsolva (`settings_version = 10`); javított Windows Setup EXE + `obs-lpd8-rhythm-fx.dll` közvetlenül a repó `main` ágában és a GitHub `<> Code → Download ZIP` csomagban is)
 - **Célplatform:** Windows 10/11 x64 (OBS Studio 30.x+)
 
 ## Kész Modulok

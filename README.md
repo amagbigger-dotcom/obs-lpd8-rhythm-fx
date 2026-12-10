@@ -2,6 +2,11 @@
 
 Valós idejű **OBS Studio Source Filter plugin** Windowsra, amely **MIDI Clock (`0xF8`)** szinkronnal, **4 független LFO-val**, **3-sávos audio-reaktivitással** és **16 GPU shader effekttel** alakítja bármely OBS forrás (kép, videó, kamera, ablakmegosztás, jelenet) képét — kifejezetten **Akai LPD8 mk2** kontrollerre optimalizálva.
 
+## Gyors Telepítés (Windows x64)
+- A repó (`<> Code → Download ZIP`) **és** a [Releases (`latest`)](https://github.com/amagbigger-dotcom/obs-lpd8-rhythm-fx/releases/tag/latest) zip is közvetlenül tartalmazza:
+  1. **`OBS-LPD8-Rhythm-FX-v0.13.2-Setup.exe`** — indítsd el, válaszd ki az OBS mappát (alapból felismeri), és kattints a **Telepítés** gombra.
+  2. Vagy kézi másoláshoz: másold az `obs-plugins/64bit/obs-lpd8-rhythm-fx.dll` fájlt az `C:\Program Files\obs-studio\obs-plugins\64bit\` mappába, a `data/` mappa tartalmát (`effects/`, `presets/`) pedig az `C:\Program Files\obs-studio\data\obs-plugins\obs-lpd8-rhythm-fx\` mappába.
+
 ## Főbb Funkciók
 - **MIDI Clock Szinkron (24 PPQN):** Automatikus BPM számítás külső DAW/DJ szoftverből (`0xF8`, `0xFA`, `0xFC`), vagy belső BPM / Tap Tempo fallback.
 - **Akai LPD8 mk2 4-Program Mátrix (`PROG 1–4`):**
